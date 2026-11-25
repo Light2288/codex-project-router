@@ -27,6 +27,23 @@ import CompanionCore
         } else { flow.form.accounts[0].credential = outgoing }
         try flow.next(); flow.confirmDefault(id); try flow.next()
     }
+    func testPendingPastedValueBelongsOnlyToItsAccount() throws {
+        var source = preview("legacy")
+        source.accounts[0].credential = nil
+        source.accounts.append(.init(id: second, displayName: "Second", upstreamBaseUrl: "https://second.example/v1", credential: nil, sourceAlias: nil))
+        let flow = AccountSetupFlow(preview: source, intent: .importConfiguration)
+        flow.selectKeyMethod(.newKey, for: first)
+        try flow.form.useNewCredential(for: first, keychainPath: "/synthetic/owned.keychain-db")
+        flow.secret.value = "SYNTHETIC_OWNED_VALUE"
+        flow.selectKeyMethod(.savedItem, for: second)
+        XCTAssertEqual(flow.secret.value, "SYNTHETIC_OWNED_VALUE")
+        flow.selectKeyMethod(.newKey, for: second)
+        XCTAssertEqual(flow.keyMethod(for: second), .savedItem)
+        XCTAssertEqual(flow.form.nativeAccountID, first)
+        XCTAssertEqual(flow.secret.value, "SYNTHETIC_OWNED_VALUE")
+        flow.selectKeyMethod(.savedItem, for: first)
+        XCTAssertEqual(flow.secret.value, ""); XCTAssertNil(flow.form.nativeAccountID)
+    }
     func testFirstCreateIsBlankAndRequiresSeparateOriginalKeyDetailsKeyAndDefaultActions() throws {
         let flow = AccountSetupFlow(preview: preview(), intent: .add)
         let id = flow.form.accounts[0].id

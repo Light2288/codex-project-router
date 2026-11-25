@@ -184,7 +184,7 @@ struct ControlsDisclosureState {
         }
         .padding(20).frame(minWidth: 720, minHeight: 640)
         .sheet(item: $accountSheet) { intent in
-            if let accountSetup { AccountSetupView(router: controller, setup: accountSetup, intent: intent) }
+            if let accountSetup { AccountSetupSheet(controller: controller, setup: accountSetup, intent: intent) }
         }
         .sheet(isPresented: Binding(get: { assignmentProject != nil }, set: { if !$0 { assignmentProject = nil } }),
                onDismiss: { editingProjectID = nil }) {
@@ -446,6 +446,36 @@ struct ControlsDisclosureState {
                     }
                 }
             }
+        }
+    }
+}
+
+// The main-window lifecycle will supply its retained flow and draft callbacks.
+@MainActor private struct AccountSetupSheet: View {
+    let controller: RouterController
+    let setup: AccountSetupController
+    let intent: AccountSetupIntent
+    @Environment(\.dismiss) private var dismiss
+    @State private var flow: AccountSetupFlow?
+    @State private var preparationError: String?
+    var body: some View {
+        Group {
+            if let flow {
+                AccountSetupView(router: controller, setup: setup, flow: flow, style: .sheet,
+                    onSave: {
+                        do {
+                            let submission = try flow.form.prepareSave(entry: &flow.secret)
+                            Task { await setup.save(submission.change, creatingCredentialFor: submission.accountID, secret: submission.secret) }
+                        } catch { flow.clearSecret(); preparationError = "The API key could not be prepared. Return to the API key step and enter it again." }
+                    }, onFinishLater: { dismiss() }, onClose: { dismiss() })
+            } else { ProgressView("Reading account settings…").padding(30) }
+        }
+        .alert("Setup could not be saved", isPresented: Binding(get: { preparationError != nil }, set: { if !$0 { preparationError = nil } })) {
+            Button("OK") { preparationError = nil }
+        } message: { Text(preparationError ?? "") }
+        .task {
+            await setup.refresh()
+            if let preview = setup.preview { flow = AccountSetupFlow(preview: preview, intent: intent) }
         }
     }
 }

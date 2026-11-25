@@ -91,8 +91,8 @@ import XCTest
         return try XCTUnwrap(nil as NSWindow?, "Missing native dialog")
     }
 
-    func pressKey(_ characters: String, keyCode: UInt16, in target: NSWindow) throws {
-        let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+    func pressKey(_ characters: String, keyCode: UInt16, in target: NSWindow, modifiers: NSEvent.ModifierFlags = []) throws {
+        let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers,
             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: target.windowNumber,
             context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: keyCode))
         if !target.performKeyEquivalent(with: event) { target.sendEvent(event) }

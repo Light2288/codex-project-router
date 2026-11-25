@@ -31,7 +31,6 @@ enum AccountFormError: Error, LocalizedError {
 
 /// Non-secret form data only; the controller revalidates this against fresh source evidence.
 struct AccountSetupForm {
-    static let noDefault = "no-default"
     let preview: SetupPreview
     let intent: AccountSetupIntent
     var accounts: [SetupPreview.Account] {
@@ -202,7 +201,8 @@ enum AccountSetupStep: Equatable {
         guard keyMethods[accountID] != method else { return }
         // The one pending native item cannot migrate to another account by changing a picker.
         if method == .newKey, let native = form.nativeAccountID, native != accountID { return }
-        clearSecret()
+        // A saved-key choice for another account does not own the pending pasted value.
+        if form.nativeAccountID == nil || form.nativeAccountID == accountID { clearSecret() }
         keyMethods[accountID] = method
         if form.nativeAccountID == accountID { form.nativeAccountID = nil }
         form.accounts[index].credential = nil

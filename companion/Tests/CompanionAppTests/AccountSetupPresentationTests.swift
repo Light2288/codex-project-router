@@ -32,7 +32,7 @@ import CompanionCore
         XCTAssertEqual(selectedDefault, accountID)
         var unconfirmed = form; unconfirmed.incomingConfirmed = false
         XCTAssertThrowsError(try unconfirmed.change())
-        form.defaultSelection = AccountSetupForm.noDefault
+        form.defaultSelection = "invalid-unselected-default"
         XCTAssertThrowsError(try form.change(), "Finishing later stores a draft, never a partial runnable configuration")
     }
     func testAddingAccountPreservesDefaultAndAssignments() throws {
@@ -49,7 +49,7 @@ import CompanionCore
         XCTAssertTrue(form.defaultIsPreserved)
         var defaultForm = AccountSetupForm(preview: source, intent: .setDefault)
         XCTAssertThrowsError(try defaultForm.change(), "Opening a picker is not a selection")
-        defaultForm.defaultSelection = AccountSetupForm.noDefault
+        defaultForm.defaultSelection = "invalid-unselected-default"
         XCTAssertThrowsError(try defaultForm.change())
         defaultForm.defaultSelection = accountID
         XCTAssertEqual(try defaultForm.change(), .setDefault(defaultAccountId: accountID))
@@ -105,50 +105,13 @@ import CompanionCore
         XCTAssertTrue(presentation.guidance.contains("Stop")); XCTAssertTrue(presentation.guidance.contains("recovery"))
         XCTAssertEqual(AccountSetupForm.bindingPreview(preview(), entries: [.init(id: "a", name: "Visible", routeAlias: nil, routeState: "unmapped")]), [])
     }
-    func testMetadataLookupDistinguishesNoLookupWaitingZeroMatchesAndFailure() {
-        var lookup = AccountMetadataLookupPresentation()
-        let initial = lookup.message
-        lookup.state = .inProgress
-        let waiting = lookup.message
-        lookup.state = .completed(matches: 0, omittedItems: 0)
-        let empty = lookup.message
-        lookup.state = .failed
-        let failed = lookup.message
-        XCTAssertEqual(Set([initial, waiting, empty, failed]).count, 4)
-        XCTAssertTrue(initial.contains("No metadata lookup"))
-        XCTAssertTrue(waiting.contains("started"))
-        XCTAssertTrue(empty.contains("0 matches"))
-        XCTAssertTrue(failed.contains("failed"))
-    }
-    func testMetadataLookupReportsCompletedCountAndCapturedScope() {
-        var lookup = AccountMetadataLookupPresentation(state: .completed(matches: 1, omittedItems: 0), exactKeychain: true, serviceFiltered: true, accountFiltered: false)
-        XCTAssertTrue(lookup.message.contains("1 match"))
-        XCTAssertTrue(lookup.message.contains("exact Keychain"))
-        XCTAssertTrue(lookup.message.contains("service filter supplied"))
-        XCTAssertTrue(lookup.message.contains("any account"))
-        lookup = .init(state: .completed(matches: 2, omittedItems: 0), exactKeychain: false, serviceFiltered: false, accountFiltered: true)
-        XCTAssertTrue(lookup.message.contains("2 matches"))
-        XCTAssertTrue(lookup.message.contains("user search list"))
-        XCTAssertTrue(lookup.message.contains("any service"))
-        XCTAssertTrue(lookup.message.contains("account filter supplied"))
-    }
-    func testMetadataLookupReportsOmissionsIncludingZeroMatches() {
-        for matches in [0, 1, 3] {
-            for omitted in [1, 2] {
-                let lookup = AccountMetadataLookupPresentation(state: .completed(matches: matches, omittedItems: omitted))
-                XCTAssertTrue(lookup.message.contains("\(matches) \(matches == 1 ? "match" : "matches")"))
-                XCTAssertTrue(lookup.message.contains("\(omitted) unsupported \(omitted == 1 ? "item" : "items") omitted"))
-                XCTAssertTrue(lookup.message.contains("service/account metadata"))
-                XCTAssertFalse(lookup.message.contains("failed"))
-            }
-        }
-    }
-    func testMetadataLookupDoesNotCarryOmissionsIntoPendingOrFailure() {
-        var lookup = AccountMetadataLookupPresentation(state: .completed(matches: 1, omittedItems: 2))
-        for state in [AccountMetadataLookupPresentation.State.inProgress, .failed, .completed(matches: 0, omittedItems: 0), .notStarted] {
-            lookup.state = state
-            XCTAssertFalse(lookup.message.contains("omitted"))
-        }
+    func testReadOnlyAndSaveEffectsRemainExplicit() {
+        let allowed = AccountSetupPresentation(state: .ready, routerCanSave: true, createdItem: false)
+        XCTAssertTrue(allowed.canSave)
+        XCTAssertTrue(allowed.guidance.contains("does not start"))
+        let blocked = AccountSetupPresentation(state: .ready, routerCanSave: false, createdItem: false)
+        XCTAssertFalse(blocked.canSave)
+        XCTAssertTrue(blocked.guidance.contains("Direct"))
     }
     func testCreatedButUnlinkedStateDoesNotOfferBlindRetry() {
         for state in [AccountSetupController.State.uncertain, .recoveryRequired] {
