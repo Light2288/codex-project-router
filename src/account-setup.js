@@ -46,7 +46,8 @@ function account(value) {
   return {id:value.id, displayName:value.displayName, upstreamBaseUrl:safeUrl(value.upstreamBaseUrl), credential:reference(value.credential)};
 }
 function incomingHint(auth) {
-  if (auth.command !== "/usr/bin/security" || Object.keys(auth).some(k => !["command","args"].includes(k)) || !Array.isArray(auth.args)) return null;
+  if (auth.command !== "/usr/bin/security" || Object.keys(auth).some(k => !["command","args","timeout_ms","refresh_interval_ms"].includes(k)) || !Array.isArray(auth.args)) return null;
+  if (["timeout_ms","refresh_interval_ms"].some(k => Object.hasOwn(auth,k) && (!Number.isSafeInteger(auth[k]) || auth[k] < 0))) return null;
   const args = auth.args;
   if (args[0] !== "find-generic-password" || args.some(v => typeof v !== "string")) return null;
   const result = {}, seen = new Set(); let password = false;
