@@ -18,7 +18,7 @@
 
 **Updated:** 2026-11-25
 
-**Execution evidence:** IN PROGRESS. Tasks 1–6 product changes are committed through `214afce`; Task 7 is committed as `1139d6e`. Final native → build → full Node → package → whitespace checks pass on unchanged product sources: 501 native cases (one privilege-dependent skip), 1154 Node passes and 32 package passes with zero package skips. Task 8 usage/isolation/evidence documentation is recorded. Final sequential specification/quality review and delivery report remain pending; see [validation](../../validation/companion-guided-account-setup.md). The approved task scope and execution endpoint are unchanged.
+**Execution evidence:** COMPLETE. Tasks 1–6 product changes are committed through `214afce`; Task 7 as `1139d6e`; Task 8 usage/isolation/evidence documentation as `2f8fe91`. Final native → build → full Node → package → whitespace checks pass on unchanged product sources: 501 native cases (500 passes, one privilege-dependent skip), 1154 Node passes and 32 package passes with zero package skips. The sole sequential specification then quality whole-branch review passes with quality findings NONE; exact reviewed identity and retained limits are in [validation](../../validation/companion-guided-account-setup.md). Ready for the user’s merge and fresh walkthrough. The approved task scope and execution endpoint are unchanged; no push, merge or later increment performed.
 
 **Execution tier:** full
 

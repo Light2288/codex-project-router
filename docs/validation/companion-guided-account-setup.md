@@ -3,13 +3,13 @@
 Created: 2026-11-25
 Updated: 2026-11-25
 
-Status: **VERIFIED; FINAL REVIEW PENDING**. The rendered saved-key, pasted-key and
-import paths, native destination callback, signed clean welcome and ready controls
-pass. The final ordered native/build/full Node/package/whitespace sequence passes.
-One native foreign-owner fixture is privilege-dependent and skipped; all required
-package cases pass with zero skips. Final sequential specification/quality review
-and delivery remain pending. This record does not claim AC-24 complete or that the
-branch is ready to merge.
+Status: **COMPLETE — VERIFIED AND REVIEWED**. The rendered saved-key, pasted-key
+and import paths, native destination callback, signed clean welcome and ready
+controls pass. The final ordered native/build/full Node/package/whitespace sequence
+passes, and the sole sequential whole-branch specification then quality review
+passes with no quality findings. One native ownership fixture is privilege-dependent
+and skipped; all required package cases pass with zero skips. This increment is
+ready for the user's merge and fresh walkthrough, with the limits below retained.
 
 The approved [specification](../superpowers/specs/2026-11-25-companion-guided-account-setup.md)
 and [plan](../superpowers/plans/2026-11-25-companion-guided-account-setup.md) govern this
@@ -30,7 +30,8 @@ is authorized by this delivery.
 | Signed bundle | `dist/Codex Project Router.app`; fresh ad-hoc signed build on product source `214afce97d069bf9ae4d5fa9fe5bb9724b9078d2`, unchanged by the test commit |
 | Signed executable SHA-256 | `1e2815cfeb988bf1a3ca51352ee8152b2024f148ef7f3af15c521243e54d1bad` |
 | Platform | Local Apple silicon; observed macOS 27.2.1; declared macOS 14 minimum is not an all-version verification claim |
-| Final review and delivery | Documentation prepared for local commit; final sequential review and delivery report pending |
+| Documentation | `2f8fe918cfac57098898083374fe5cadd2943e22` — guided setup usage, isolation and validation |
+| Final review and delivery | Specification PASS, then quality PASS with findings NONE on reviewed HEAD `2f8fe918cfac57098898083374fe5cadd2943e22`; ready for user merge/fresh walkthrough |
 
 ## Evidence boundaries
 
@@ -246,7 +247,7 @@ skip and the explicit native/manual evidence limits.
 | 21 | 1122-case non-package Node pass; bundled original/default/override/import/assignment probes and zero provider connections | Full fresh Node/package sequence passes; no fallback/retry/redirect introduced |
 | 22 | Native entry/resume/everyday and both guide styles, key events, actual responder focus, selection/copy/concealment and scroll tests; reviewed 650×690/600×560 captures | Signed welcome/ready and callback observed; standalone owned-app HID navigation proven separately; no human keyboard/VoiceOver walkthrough or other OS verification |
 | 23 | Real three-path integration plus native/package evidence above | Final sequence passes; one privilege-dependent native skip, zero required package skips |
-| 24 | Updated README/reference/operating guide, isolated repeat procedure and this evidence map | Final verification passes; sole sequential spec → quality review and final delivery report pending |
+| 24 | Updated README/reference/operating guide, isolated repeat procedure and this evidence map | Verification and sequential whole-branch spec → quality review pass; documentation committed and delivery endpoint reached |
 
 Task 5/6 native image review observed the minimum 600×560 and normal 650×690 views;
 Task 7 inspected ten own-view minimum/normal captures plus the real integrated
@@ -287,13 +288,47 @@ cannot establish those facts. No automatic next increment begins at delivery.
 
 ## Final review
 
-Pending. The controller owns the single whole-branch `personal-workflows:code-review`
-gate: specification review first, quality review only after specification PASS.
-Review all product/test/docs changes against the approved pair, retain findings
-and focused remedies, and rerun affected checks. Do not infer final PASS from
-completed per-task reviews. Task 7 commit and built identity are recorded above.
-Final review results and delivery disposition will be appended only after actual
-results.
+The sole whole-branch `personal-workflows:code-review` gate completed in order:
+**specification PASS**, then **quality PASS — findings NONE**. The quality stage
+read the fresh specification PASS before reviewing the same unchanged package.
+Both stages and the controller's fresh identity check matched:
+
+| Identity | Verified value |
+| --- | --- |
+| Reviewed HEAD | `2f8fe918cfac57098898083374fe5cadd2943e22` |
+| Gate run | `05780127-9210-4dbf-9cf7-e9ef497b31bc` |
+| Reviewed state | `2f8fe918cfac57098898083374fe5cadd2943e22:7628f2a4-95f7-45cb-bc61-56b246088ad2` |
+| Review package SHA-256 | `a8e3e98afc86eff40f279e38540a02ea0f50b98c8123cd41973eb363f7900045` |
+| Scope | Complete 36-file branch diff from `68d4b93c999e935b92f760141e9971e5b6af4d97` through reviewed HEAD, approved pair, verification evidence and authoritative unchanged schema contracts |
+
+The first specification package produced a candidate non-UUID import finding,
+then stopped for insufficient package evidence because the unchanged configuration
+and proposal contracts were absent. The second package retained identical
+specification, plan and complete diff while adding those authoritative contracts.
+They establish that supported schema-2 configuration and source-preview account
+IDs are UUIDs, and legacy proposals generate UUID-shaped IDs; aliases remain
+separate fields. The specification reviewer withdrew the candidate finding and
+returned PASS. The historical Ruling 7 rationale is corrected below. No product
+fix, remedy wave or changed acceptance requirement followed that concern.
+
+For lineage, the first package used gate
+`96039fe0-5922-464f-84a1-db28bfe2a94a`, reviewed state
+`2f8fe918cfac57098898083374fe5cadd2943e22:4d1879b1-89e4-4041-800d-8491c9dedf79`
+and package SHA-256
+`748eee52d2f31dada5409ef0f9e79eff3c57fcc97fe9bce54be2893394621605`.
+Its candidate finding and package-sufficiency BLOCKED outcome remain historical;
+they are not presented as a product fix or a current gate result.
+
+The first quality review passed with no findings. It inspected the complete
+product/test/documentation change and retained the native/manual evidence limits;
+it neither reran suites nor claimed additional native observations. This final
+append changes validation and spec/plan lifecycle evidence only. Tested product
+sources and the signed executable identity above remain unchanged. No additional
+review or suite was needed for this factual evidence append.
+
+Implementation, final verification and sequential final review are complete.
+The user can merge and begin the fresh walkthrough. No push, merge, provider
+request, desktop restart or later increment was performed as part of this finish.
 
 ## Recorded implementation rulings
 
@@ -315,6 +350,13 @@ Ruling: Permit temporary test-only, non-private AX/native visibility diagnostics
 Ruling: Keep Task 2's core/search deliverable bounded and carry the proven pre-existing/current-environment dialog-acceptance failure into Tasks 6/7 native integration — its failure is independent of Task 2 and the later guide changes touch these dialog/lifecycle paths — cost if wrong: integration finds a hidden regression later. Final native acceptance remains mandatory; no passing claim, test skip, or weakened Save action.
 
 Ruling: Draft account/default IDs remain String and step state carries the affected account ID; include completion intent — imported stable IDs need not be UUIDs and Task 4 consumes String IDs — cost if wrong: local Codable/model adaptation before UI integration.
+
+**Factual correction to historical Ruling 7:** The non-UUID rationale above was
+incorrect. Supported existing configuration, legacy account proposals and validated
+source previews use UUID account IDs. `String` storage preserves the original
+supported ID spelling; it does not widen the schema to permit non-UUID IDs. The
+unchanged configuration/proposal contracts resolved the review concern without a
+product change. The literal historical ruling and its stated cost are retained.
 
 Ruling: Permit one fixed private `.setup-draft-recovery.json` artifact containing the strictly validated prior draft during replacement; it is recovery evidence, never another resumable slot or scanned/imported candidate. Leftover evidence blocks normal draft operations with a typed publication-uncertain error, preserving both old/new outcomes for inspection — directory-sync failures can occur after atomic rename, and the spec requires recoverable evidence rather than false unsaved claims — cost if wrong: an extra private artifact and manual recovery path may need simplification. Tasks 6/8 must surface/explain the safe error.
 
