@@ -12,6 +12,11 @@ public struct CredentialReference: Codable, Equatable, Hashable {
     var isValid: Bool { [keychainPath, service, account].allSatisfy { !$0.isEmpty && $0.utf16.count <= 1024 && !$0.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) } } && keychainPath.hasPrefix("/") }
 }
 
+public enum IncomingKeySuggestion: Equatable {
+    case unrecognized
+    case searched(keychainPath: String, reference: CredentialReference?)
+}
+
 public struct AccountRecord: Codable, Equatable {
     public var id: String; public var displayName: String; public var upstreamBaseUrl: String; public var credential: CredentialReference
     public init(id: String, displayName: String, upstreamBaseUrl: String, credential: CredentialReference) { self.id = id; self.displayName = displayName; self.upstreamBaseUrl = upstreamBaseUrl; self.credential = credential }

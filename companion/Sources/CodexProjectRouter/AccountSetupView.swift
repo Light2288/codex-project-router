@@ -420,8 +420,8 @@ struct AccountMetadataLookupPresentation {
             defer { metadataBusy = false }
             do {
                 let found = try await setup.listCredentials(service: service, account: account, keychainPath: path)
-                metadata = found.references
-                metadataLookup.state = .completed(matches: found.references.count, omittedItems: found.omittedItemCount)
+                metadata = found.listing.references
+                metadataLookup.state = .completed(matches: found.listing.references.count, omittedItems: found.listing.omittedItemCount)
             } catch {
                 metadataLookup.state = .failed
                 localError = safe(error)
@@ -443,7 +443,7 @@ struct AccountMetadataLookupPresentation {
         Task {
             defer { metadataBusy = false }
             do {
-                guard let suggestion = try await setup.suggestedIncomingCredential() else {
+                guard case let .searched(_, suggestion?) = try await setup.suggestedIncomingCredential() else {
                     localError = "No unambiguous provider suggestion is available. Select the exact matching item manually."; return
                 }
                 form?.incomingSelection = suggestion; form?.incomingConfirmed = false

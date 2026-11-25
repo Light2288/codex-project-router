@@ -34,13 +34,22 @@ import Observation
     public init(router: RouterController, backend: any AccountSetupBackend, keychain: KeychainStore, browseHome: URL) {
         self.router = router; self.backend = backend; self.keychain = keychain; self.browseHome = browseHome
     }
-    public func listCredentials(service: String? = nil, account: String? = nil, keychainPath: String? = nil) async throws -> KeychainMetadataListing {
-        try await keychain.browseMetadata(service: service, account: account, keychainPath: keychainPath)
+    public func listCredentials(service: String? = nil, account: String? = nil, keychainPath: String? = nil) async throws -> ScopedKeychainMetadataListing {
+        let service = service == "" ? nil : service, account = account == "" ? nil : account
+        let path: String
+        if let keychainPath { path = keychainPath }
+        else { path = try await keychain.defaultKeychainPath() }
+        let listing = try await keychain.browseMetadata(service: service, account: account, keychainPath: path)
+        return ScopedKeychainMetadataListing(keychainPath: path, listing: listing)
     }
     public func defaultKeychainPath() async throws -> String { try await keychain.defaultKeychainPath() }
-    public func suggestedIncomingCredential() async throws -> CredentialReference? {
-        guard let hint = preview?.incomingHint else { return nil }
-        return try await keychain.lookup(service: hint.service, account: hint.account, keychainPath: hint.keychainPath)
+    public func suggestedIncomingCredential() async throws -> IncomingKeySuggestion {
+        guard let hint = preview?.incomingHint else { return .unrecognized }
+        let path: String
+        if let keychainPath = hint.keychainPath { path = keychainPath }
+        else { path = try await keychain.defaultKeychainPath() }
+        let reference = try await keychain.lookup(service: hint.service, account: hint.account, keychainPath: path)
+        return .searched(keychainPath: path, reference: reference)
     }
     public func refresh() async {
         guard state != .saving, state != .uncertain, let config = router.selectedConfiguration else { return }
