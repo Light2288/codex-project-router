@@ -148,6 +148,57 @@ import CompanionCore
             XCTAssertThrowsError(try resumed.form.change())
         }
     }
+    func testChangedSourceRemovalKeepsPendingAccountIdentityWithoutReplayingRemovedAccounts() throws {
+        var source = preview("accounts"); source.incomingCredential = nil; source.defaultAccountId = nil
+        let flow = AccountSetupFlow(preview: source, intent: .add); try ready(flow)
+        let pendingID = flow.form.accounts[0].id
+        let draft = try flow.makeDraft(id: UUID())
+        XCTAssertEqual(draft.accounts.map(\.id), [first, pendingID])
+        var fresh = source; fresh.configurationRevision = String(repeating: "b", count: 64)
+        fresh.accounts = []; fresh.routeAccounts = [:]
+        let resumed = AccountSetupFlow(preview: fresh, intent: .add)
+        try resumed.restore(draft, against: fresh)
+        XCTAssertEqual(resumed.form.accounts.map(\.id), [pendingID])
+        XCTAssertEqual(resumed.form.accounts[0].displayName, "Work")
+        XCTAssertEqual(resumed.form.accounts[0].upstreamBaseUrl, "HTTPS://WORK.EXAMPLE:443/api/complete%2Fprefix/")
+        XCTAssertEqual(resumed.form.preview.accounts, [])
+        XCTAssertEqual(resumed.form.preview.routeAccounts, [:])
+        XCTAssertFalse(resumed.form.incomingConfirmed); XCTAssertEqual(resumed.form.defaultSelection, "")
+        XCTAssertEqual(resumed.step, .codexKey)
+        resumed.confirmCodexKey(incoming); try resumed.next(); try resumed.next(); try resumed.next()
+        resumed.confirmDefault(pendingID); try resumed.next()
+        guard case let .addAccount(account, original, chosen) = try resumed.form.change() else { return XCTFail() }
+        XCTAssertEqual(account.id, pendingID); XCTAssertEqual(original, incoming); XCTAssertEqual(chosen, pendingID)
+    }
+    func testLegacyDraftRestoresOnlyWithUnambiguousPendingAccountEvidence() throws {
+        let source = preview("accounts"), flow = AccountSetupFlow(preview: preview("accounts"), intent: .add)
+        details(flow); try flow.next()
+        let pendingID = flow.form.accounts[0].id
+        flow.selectKeyMethod(.savedItem, for: pendingID); flow.form.accounts[0].credential = outgoing; try flow.next()
+        var legacy = try flow.makeDraft(id: UUID()); legacy.pendingAccountID = nil
+        let unchanged = AccountSetupFlow(preview: source, intent: .add)
+        try unchanged.restore(legacy, against: source)
+        XCTAssertEqual(unchanged.form.accounts.map(\.id), [pendingID])
+        var fresh = source; fresh.configurationRevision = String(repeating: "b", count: 64)
+        fresh.accounts = []; fresh.defaultAccountId = nil; fresh.routeAccounts = [:]
+        let ambiguous = AccountSetupFlow(preview: fresh, intent: .add)
+        XCTAssertThrowsError(try ambiguous.restore(legacy, against: fresh))
+        legacy.step = .accountDetails(accountID: pendingID)
+        let explicitProgress = AccountSetupFlow(preview: fresh, intent: .add)
+        try explicitProgress.restore(legacy, against: fresh)
+        XCTAssertEqual(explicitProgress.form.accounts.map(\.id), [pendingID])
+        XCTAssertEqual(explicitProgress.form.preview.accounts, [])
+    }
+    func testRestoreRefusesPendingAccountAlreadyPresentInFreshPreview() throws {
+        let source = preview("accounts"), flow = AccountSetupFlow(preview: preview("accounts"), intent: .add)
+        details(flow)
+        let pending = flow.form.accounts[0]
+        let draft = try flow.makeDraft(id: UUID())
+        var fresh = source; fresh.configurationRevision = String(repeating: "b", count: 64)
+        fresh.accounts.append(.init(id: pending.id, displayName: "Work", upstreamBaseUrl: "https://work.example/api/complete%2Fprefix", credential: outgoing, sourceAlias: nil))
+        let resumed = AccountSetupFlow(preview: fresh, intent: .add)
+        XCTAssertThrowsError(try resumed.restore(draft, against: fresh))
+    }
     func testChangedImportUsesFreshPreviewInsteadOfReplayingDraftMappings() throws {
         let flow = AccountSetupFlow(preview: preview("enabled"), intent: .importConfiguration)
         flow.confirmDefault(first); try flow.next()

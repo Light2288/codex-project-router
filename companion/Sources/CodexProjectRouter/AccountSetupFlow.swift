@@ -230,6 +230,7 @@ enum AccountSetupStep: Equatable {
             return .init(id: account.id, displayName: account.displayName, upstreamBaseURL: account.upstreamBaseUrl,
                          keyMethod: method, savedKeyReference: method == .newKey ? nil : account.credential)
         }
+        if form.intent == .add { draft.pendingAccountID = form.accounts.first?.id }
         draft.originalKeyReference = form.incomingSelection
         draft.originalKeyConfirmed = form.incomingConfirmed
         draft.defaultAccountID = form.defaultSelection.isEmpty ? nil : form.defaultSelection
@@ -259,8 +260,23 @@ enum AccountSetupStep: Equatable {
                 }
             }
         } else {
-            let newAccounts = draft.accounts.filter { draftAccount in !preview.accounts.contains(where: { $0.id == draftAccount.id }) }
-            guard newAccounts.count == 1, let account = newAccounts.first else { throw CompanionError.privateState }
+            let pendingID: String?
+            if let explicitID = draft.pendingAccountID { pendingID = explicitID }
+            else {
+                // Older drafts have no role marker. Resume only when their own progress or
+                // an unchanged source makes the pending account unambiguous.
+                switch draft.step {
+                case let .accountDetails(id), let .accountKey(id): pendingID = id
+                default:
+                    if draft.accounts.count == 1 { pendingID = draft.accounts.first?.id }
+                    else if sameSource {
+                        let additions = draft.accounts.filter { account in !preview.accounts.contains(where: { $0.id == account.id }) }
+                        pendingID = additions.count == 1 ? additions.first?.id : nil
+                    } else { pendingID = nil }
+                }
+            }
+            guard let pendingID, !preview.accounts.contains(where: { $0.id == pendingID }),
+                  let account = draft.accounts.first(where: { $0.id == pendingID }) else { throw CompanionError.privateState }
             restored.accounts = [.init(id: account.id, displayName: account.displayName, upstreamBaseUrl: account.upstreamBaseURL,
                                        credential: account.savedKeyReference, sourceAlias: nil)]
             if let method = account.keyMethod { methods[account.id] = method }

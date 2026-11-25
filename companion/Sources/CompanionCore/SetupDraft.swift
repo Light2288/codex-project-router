@@ -108,6 +108,8 @@ public struct SetupDraft: Codable, Equatable {
     public var destination: String? { didSet { if destination != oldValue { invalidateConfirmations() } } }
     public var source: Source? { didSet { if source != oldValue { invalidateConfirmations() } } }
     public var accounts: [Account] = [] { didSet { if accounts != oldValue { defaultConfirmed = false } } }
+    /// Identifies the one editable addition independently of accounts preserved in a source preview.
+    public var pendingAccountID: String? { didSet { if pendingAccountID != oldValue { invalidateConfirmations() } } }
     public var originalKeyReference: CredentialReference? { didSet { if originalKeyReference != oldValue { originalKeyConfirmed = false } } }
     public var originalKeyConfirmed = false
     public var defaultAccountID: String? { didSet { if defaultAccountID != oldValue { defaultConfirmed = false } } }
@@ -120,13 +122,14 @@ public struct SetupDraft: Codable, Equatable {
         if source?.incomingHint == nil { originalKeyConfirmed = false }
     }
     private mutating func invalidateConfirmations() { originalKeyConfirmed = false; defaultConfirmed = false }
-    private enum CodingKeys: String, CodingKey { case schemaVersion, id, intent, step, destination, source, accounts, originalKeyReference, originalKeyConfirmed, defaultAccountID, defaultConfirmed }
+    private enum CodingKeys: String, CodingKey { case schemaVersion, id, intent, step, destination, source, accounts, pendingAccountID, originalKeyReference, originalKeyConfirmed, defaultAccountID, defaultConfirmed }
     public init(from decoder: Decoder) throws {
-        try draftKeys(decoder, allowed: ["schemaVersion", "id", "intent", "step", "destination", "source", "accounts", "originalKeyReference", "originalKeyConfirmed", "defaultAccountID", "defaultConfirmed"])
+        try draftKeys(decoder, allowed: ["schemaVersion", "id", "intent", "step", "destination", "source", "accounts", "pendingAccountID", "originalKeyReference", "originalKeyConfirmed", "defaultAccountID", "defaultConfirmed"])
         let c = try decoder.container(keyedBy: CodingKeys.self)
         if c.contains(.originalKeyReference), try !c.decodeNil(forKey: .originalKeyReference) { try draftReferenceKeys(c.superDecoder(forKey: .originalKeyReference)) }
         self.init(id: try c.decode(UUID.self, forKey: .id), intent: try c.decode(Intent.self, forKey: .intent), step: try c.decode(Step.self, forKey: .step), destination: try c.decodeIfPresent(String.self, forKey: .destination), source: try c.decodeIfPresent(Source.self, forKey: .source))
         schemaVersion = try c.decode(Int.self, forKey: .schemaVersion); accounts = try c.decode([Account].self, forKey: .accounts)
+        pendingAccountID = try c.decodeIfPresent(String.self, forKey: .pendingAccountID)
         originalKeyReference = try c.decodeIfPresent(CredentialReference.self, forKey: .originalKeyReference)
         originalKeyConfirmed = try c.decode(Bool.self, forKey: .originalKeyConfirmed)
         defaultAccountID = try c.decodeIfPresent(String.self, forKey: .defaultAccountID); defaultConfirmed = try c.decode(Bool.self, forKey: .defaultConfirmed)
@@ -138,6 +141,14 @@ public struct SetupDraft: Codable, Equatable {
               accounts.allSatisfy(\.isValid), Set(accounts.map(\.id)).count == accounts.count,
               originalKeyReference == nil || originalKeyReference!.isValid, !originalKeyConfirmed || originalKeyReference != nil,
               defaultAccountID == nil || accounts.contains(where: { $0.id == defaultAccountID }) else { return false }
+        if let pendingAccountID {
+            guard intent == .add, UUID(uuidString: pendingAccountID) != nil,
+                  accounts.contains(where: { $0.id == pendingAccountID }) else { return false }
+            switch step {
+            case let .accountDetails(id), let .accountKey(id): guard id == pendingAccountID else { return false }
+            default: break
+            }
+        }
         if let source {
             switch intent {
             case .importConfiguration: guard ["legacy", "enabled"].contains(source.sourceKind) else { return false }

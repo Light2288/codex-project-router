@@ -24,6 +24,39 @@ final class SetupDraftTests: XCTestCase {
         let source = try XCTUnwrap(json["source"] as? [String: Any])
         XCTAssertEqual(Set(source.keys), ["context", "configurationRevision", "sourceKind", "incomingHint", "originalDirectURL"])
     }
+    func testExplicitPendingAccountIdentityRoundTripsAndOldDraftEnvelopeStillDecodes() throws {
+        let oldData = try JSONEncoder().encode(Self.draft())
+        _ = try JSONDecoder().decode(SetupDraft.self, from: oldData)
+        var original = try XCTUnwrap(JSONSerialization.jsonObject(with: oldData) as? [String: Any])
+        let pending = "22222222-2222-4222-8222-222222222222"
+        original["accounts"] = [["id": "11111111-1111-4111-8111-111111111111", "displayName": "Preserved", "upstreamBaseURL": "https://preserved.invalid"], ["id": pending, "displayName": "Typed pending", "upstreamBaseURL": "https://pending.invalid"]]
+        original["step"] = ["kind": "review"]; original["defaultAccountID"] = pending
+        original["pendingAccountID"] = pending
+        let decoded = try JSONDecoder().decode(SetupDraft.self, from: JSONSerialization.data(withJSONObject: original))
+        let encoded = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(decoded)) as? [String: Any])
+        XCTAssertEqual(encoded["pendingAccountID"] as? String, pending)
+        XCTAssertEqual(decoded.accounts.map(\.id), ["11111111-1111-4111-8111-111111111111", pending])
+    }
+    func testPendingAccountIdentityRejectsMissingMalformedWrongIntentAndConflictingStep() throws {
+        let original = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(Self.draft())) as? [String: Any])
+        for fixture in ["missing", "malformed", "wrongType", "intent", "step"] {
+            var json = original
+            let pending = "22222222-2222-4222-8222-222222222222"
+            json["accounts"] = [["id": "11111111-1111-4111-8111-111111111111", "displayName": "Preserved", "upstreamBaseURL": ""], ["id": pending, "displayName": "Pending", "upstreamBaseURL": ""]]
+            json["step"] = ["kind": "review"]; json["defaultAccountID"] = pending
+            json["pendingAccountID"] = pending
+            switch fixture {
+            case "missing": json["pendingAccountID"] = "33333333-3333-4333-8333-333333333333"
+            case "malformed":
+                json["pendingAccountID"] = "invalid"; json["defaultAccountID"] = "invalid"
+                json["accounts"] = [["id": "invalid", "displayName": "Pending", "upstreamBaseURL": ""]]
+            case "wrongType": json["pendingAccountID"] = 42
+            case "intent": json["intent"] = "complete"
+            default: json["step"] = ["kind": "accountDetails", "accountID": "11111111-1111-4111-8111-111111111111"]
+            }
+            XCTAssertThrowsError(try JSONDecoder().decode(SetupDraft.self, from: JSONSerialization.data(withJSONObject: json)), fixture)
+        }
+    }
     func testStrictDecodeRejectsUnknownFieldsAtEveryNestedBoundary() throws {
         let original = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(Self.draft())) as? [String: Any])
         for location in ["root", "source", "context", "incomingHint", "account", "savedKeyReference", "originalKeyReference", "step"] {
