@@ -89,82 +89,99 @@ response. Native lifecycle and recovery controls are documented with the app.
 
 ## Native account setup
 
-Use **Create private configuration…** to choose a missing JSON destination in a
-private directory outside Git/application bundles, or **Select existing / import…**
-and **Preview import…** to inspect an existing file. Setup uses one sheet; selecting
-a destination or opening it never starts/activates routing. Missing-file preview
-requires a compatible direct provider and no conflicting recovery evidence.
+First setup uses the main controls window. **Create a new setup** allocates a
+fresh private location; **Choose a different save location…** offers a native
+Save panel for an absent JSON file outside Git and app bundles. **Open an existing
+setup…** selects an existing file. A recognized ready setup goes straight to
+everyday controls; incomplete and legacy settings open the relevant guide steps.
+A missing or unsafe selected file, recovery obligation or uncertain operation
+shows attention/recovery guidance before new setup. Renamed backups are not scanned.
 
-An outgoing account has a name, canonical HTTPS endpoint and exact file-backed
-Keychain reference. Select an existing item from metadata, or choose **Enter new
-key…** and type in the concealed field. Advanced exposes the exact destination
-Keychain path, service and predetermined account identity. An explicit path works
-without default-Keychain discovery or search-list changes. Production serializes
-native metadata/add operations and grants only its executable plus the fixed
-`/usr/bin/security` reader access; no all-applications ACL, unlock, update or delete
-operation is used. Unsupported Data Protection/iCloud-only items fail visibly.
-The native file-backed/ACL APIs emit intentional SDK deprecation diagnostics; no
-global warning suppression hides this compatibility tradeoff.
+The guide asks for the original Codex key, account name and HTTPS API address,
+account API key, explicit default, then review. The original key verifies the
+requests Codex already sends; the account key is used for outgoing project
+requests. Confirming one never chooses the other. They may intentionally be the
+same. This requires an existing compatible custom API provider; ChatGPT
+subscription sign-in alone is not an API account. Setup does not change desktop
+authentication or create an account with a provider.
 
-**List matching item metadata** tolerates individual items whose service/account
-metadata cannot form a valid reference, returning usable references with a visible
-omitted-item count. An omitted-only result reports zero matches and the omissions;
-a genuinely empty query has zero omissions. Filters and an exact path retain their
-existing scope. Counts describe only the completed query, and applying an item
-still requires explicit selection and **Use this reference**. Native failures,
-unsupported/unsafe Keychains, filter contradictions and unexpected secret data
-fail the whole query; no successful partial listing from other Keychains is
-published. The native search list can include a system-owned Keychain that the reader
-rejects. In that case, enter the exact path of a supported user-owned Keychain
-to browse its items; the companion does not skip an unsupported Keychain silently.
-Incoming suggestions and recovery use the separate strict lookup
-behavior. Neither listing nor selection establishes secret access, provider
-acceptance or billing attribution.
+**Use a saved key** shows **Find saved keys**, scoped to one supported default user
+Keychain. The completed search shows its exact scope; selection uses **Use this
+key for this account** or **Use this key for Codex's connection**. **Advanced
+search options** contains service/account filters and an optional exact supported
+user-owned Keychain path. The UI does not query every Keychain or silently skip a
+failed requested location. Unusable service/account rows contribute a visible
+omission count; denial, unsupported scope, ambiguity and genuine empty results
+remain distinct. Suggestions recognize the supported fixed helper with valid
+optional timing fields, without executing it or retrieving a key value.
 
-Incoming credential confirmation in Advanced identifies the item matching what
-the desktop already sends. It is independent of the outgoing item and **Default
-account** picker. Choose the default explicitly even for the first account, or
-explicitly leave setup incomplete. **Add account…** preserves the default and
-assignments; **Choose default…** opens the same sheet with a separate Save action.
-The everyday default display reports configuration, not credential accessibility,
-gateway acceptance or billing attribution. Startup/inspection do not test those.
+**Paste an API key** shows a concealed field immediately below the method choices.
+The key is created only on final **Save setup** / **Import accounts**.
+**Advanced — where to save this key** accepts a supported user-owned file-backed
+Keychain path when needed; this does not change the Mac's default Keychain or
+search list. Native creation is add-only with access for its executable and the
+fixed `/usr/bin/security` reader, without an all-applications grant or explicit
+unlock. Existing items are never updated/deleted. Data Protection/iCloud-only
+items are unsupported. File-backed Security/ACL SDK deprecation diagnostics are
+an intentional compatibility cost and are not suppressed.
 
-Imports preserve schema-1 complete endpoint/reference pairs and unused targets,
-including explicit targets equal to the old global pair. Legacy labels become
-explicit inheritance. Missing enabled alias targets remain failures. Mapping keys,
-original-direct recovery, optional absent properties and a private byte-exact
-checkpoint survive. The new companion requires schema 2 ready setup before Start;
-standalone schema-1 serving stays compatible. The [synthetic schema-2 example](../examples/router.accounts.example.json)
-shows incoming/default roles and paired accounts without real metadata.
+**Next** validates one step. **Back** preserves current choices; final review
+shows original/account key roles, complete API prefix, default and save location.
+**Save setup** reaches **Setup saved — ready to start** without Start, activation,
+Codex restart or project routing On. Saving an account/default requires fresh
+same-context Direct state, resolved recovery/operations, no owned child and an
+independently empty selected port, rechecked under the existing lease. Off alone
+cannot authorize saving, Stop or Quit. Read-only review remains available while
+routing runs. The next explicit **Start router (routing Off)** loads saved state.
 
-Read-only browsing is available while routing runs. Save requires fresh safe direct
-state and any outstanding response confirmation, no owned listener and an empty
-port, rechecked under the shared setup lease. Off does not authorize Save or Stop.
-After a safe stop and Save, the next explicit **Start router (routing Off)** loads
-the new file in Off. No running reload or pending changes are saved. Direct restore
-uses the preserved desktop connection even if it differs from the default account.
-Incomplete/invalid accounts block routing while validated original-direct recovery
-remains available; unsafe core/record evidence still blocks.
+**Save and finish later** preserves one non-secret task/context-bound draft, not
+runnable partial configuration. It preserves pending account identity and a
+custom new-Keychain path; pasted values are cleared and must be re-entered.
+Close offers **Finish later**, **Discard setup**, or **Keep working**; mutation
+and guarded Quit obligations take precedence. Discard removes only the chosen
+unfinished progress. A later **Add account…** draft leaves the ready setup usable
+and preserves its default/assignments. **Choose default…** is a separate task with
+**Save default account**. Changed source/context requires fresh review.
 
-Before native creation the private `account-setup.json` receipt durably records the
-planned identity; only metadata/references enter configuration or helper messages.
-A created-but-unlinked item is retained. **Check operation outcome** reconciles the
-exact identity and saved result; never recreate it or assume cancellation undid
-creation. Lost acknowledgements may follow a committed save: retain the lease,
-receipt and checkpoint until the exact helper exits and the result is observed.
-Uncertain operations block further writes and dismissal. Existing/stale
-`.activation.lock` files are never automatically removed, adopted or used to signal
-a PID. Independently verify the recorded process origin and resolve the lock locally,
-retaining recovery evidence. No automatic retry or rollback occurs.
-Account editing/deletion remains deferred. Project assignments use the separate
-[assignment flow](#project-assignment-editing) below; the account/default Save
-boundary above is unchanged.
+Draft state is separate from schema-2 config, the companion journal and native
+creation receipts. During replacement, fixed `.setup-draft-recovery.json` holds
+validated prior progress as recovery evidence, not a second resumable slot.
+Leftover/unsafe evidence blocks normal draft operations. Preserve and inspect it;
+do not delete it to bypass an error. Publication failures distinguish not
+published, uncertain, and published-with-cleanup-error outcomes. A configuration
+may already be saved when draft cleanup fails: follow attention guidance, never
+recreate a key on that basis.
+
+Imports preserve complete endpoint/reference pairs, unused targets, exact mapping
+keys/aliases, optional-property absence, original-direct recovery and byte-exact
+private checkpoints. Legacy labels become explicit inheritance; unresolved enabled
+targets stay errors. No shared key-destination selector retargets another imported
+account. Companion Start requires ready schema 2; standalone schema-1 behavior is
+unchanged. See the [synthetic schema-2 example](../examples/router.accounts.example.json).
+
+Native creation can succeed before linking the configuration fails. Preserve
+`account-setup.json`, checkpoints and `.activation.lock`; **Check operation outcome**
+reconciles exact identity and saved result without reading the secret. Never
+recreate the item or assume cancellation undid creation. Uncertain helpers block
+writes/dismissal until they exit and fresh evidence reconciles the outcome.
+Stale locks are not automatically removed, adopted or used to signal a PID.
+Validated original-direct recovery remains available; unsafe core/recovery evidence
+still blocks. Account editing/deletion remains deferred.
+
+The [operating guide](../docs/operating-guide.md#account-and-default-setup) gives the
+full workflow and [isolated repeat procedure](../docs/operating-guide.md#repeat-first-use-with-disposable-state).
+The [guided-setup validation](../docs/validation/companion-guided-account-setup.md)
+distinguishes actual native Security/reader evidence from controlled failures and
+records passing native/package verification, the separate native Save evidence
+boundaries and the pending final whole-branch review.
 
 ## Native core verification
 
 `npm run companion:test` builds the macOS Swift package and runs its XCTest
 suite. Tests use private temporary directories and controlled fixture processes;
-they do not select or modify actual router/provider configuration or Keychain.
+they do not select or modify real router/provider configuration or existing user
+Keychain items. Guided integration uses positively owned disposable native
+Keychains and checks cleanup and default-Keychain preservation.
 
 The `CompanionCore` library contains the wire types, `PrivateStore`, and the
 main-actor `ProcessBackend`. The `CodexProjectRouter` executable adds the native

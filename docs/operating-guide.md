@@ -32,78 +32,228 @@ Keep actual endpoints, project mappings, Keychain references, configuration back
 
 ## Account and default setup
 
-The companion's **Create private configuration…** selects an absent JSON file in
-an explicitly private directory. **Select existing / import…** and **Preview
-import…** inspect an existing file before saving. Browsing and preview never start
-routing. Keep the existing compatible desktop provider and its authentication
-helper; setup does not rewrite desktop authentication.
+Setup supports an existing custom HTTP Responses API provider and a supported
+saved original key. ChatGPT subscription sign-in alone is not this provider setup.
+Keep the compatible direct provider and its authentication helper. You can finish
+account setup while Codex continues to use that direct connection; the guide does
+not execute the helper, test a destination, or change desktop authentication.
 
-An account pairs a display name, complete HTTPS API endpoint and exact file-backed
-Keychain reference. Select an existing item using its metadata, or choose **Enter
-new key…** and type into the concealed native field. Advanced contains the
-**Destination file-backed Keychain path**, including an explicit path outside the
-search list. New items use the predetermined service/account shown there. Creation
-is add-only: existing items cannot be replaced, updated or deleted by the companion.
-No entered key enters command arguments, JSON configuration, control messages or
-logs. File-backed Security/ACL API deprecation warnings are an intentional
-compatibility cost of the fixed `/usr/bin/security` reader; they are not suppressed.
-Data Protection/iCloud-only items are unsupported. Supply a canonical HTTPS
-endpoint, using ASCII/punycode hostnames and the complete API prefix.
+1. On **Welcome to Codex Project Router**, choose **Create a new setup** for a
+   fresh automatically allocated private location. **Choose a different save
+   location…** selects an absent JSON file in a private directory outside Git and
+   application bundles. **Open an existing setup…** opens an existing file. Ready
+   settings go directly to everyday controls; legacy/incomplete files get only
+   the relevant import/completion steps. Missing or unsafe selected files and
+   recovery obligations get attention guidance, rather than a silent reset.
+2. At **The key Codex already uses**, choose **Find the saved key Codex uses** and
+   deliberately **Use this key for Codex's connection**, or find and confirm the
+   correct saved item manually. This key verifies the requests Codex already
+   sends. It is separate from the key used for outgoing project requests; using
+   the same key for both is an explicit choice. A suggestion does not confirm it.
+3. At **Name and address of the account**, fill the initially empty **Account
+   name** and **API address**. An account is a recognizable name plus the provider's
+   HTTPS address and key; this does not sign up for a provider. Preserve the full
+   API prefix, such as `/v1`, using ASCII/punycode hostnames.
+4. Choose **Use a saved key** or **Paste an API key**. Saved mode offers **Find
+   saved keys** and requires **Use this key for this account**. You can also choose
+   **Use Codex's confirmed key for [account name]**. Paste mode shows a concealed
+   **API key** field directly under the method choices; it creates an item only
+   at the final save. **Advanced — where to save this key** optionally selects
+   another supported user-owned file-backed Keychain. Your Mac's default stays
+   unchanged. If automatic location discovery fails, enter that explicit path.
+5. Explicitly choose **Use [account name] as the default account**, even for one
+   account. Project chats without an override use this default; all project chats
+   use it while routing is Off. Chats proven outside projects keep the original
+   Codex connection in either mode.
+6. **Review and save** shows the key roles, accounts, complete addresses, default
+   and save location. Use **Edit** / **Back** to correct them, then **Save setup**
+   (or **Import accounts** / **Save default account** for those tasks). **Next**
+   only validates the step; it never creates an item or runnable configuration.
+   Success says **Setup saved — ready to start** and opens everyday controls.
 
-In Advanced, **List matching item metadata** lists compatible references and
-reports how many items were omitted because their service/account metadata cannot
-form a usable reference. Zero matches with omitted items differs from an empty
-successful query. Omission counts cover only rows returned by the selected query;
-they do not count all items in every Keychain. Optional service/account filters
-and an exact file-backed Keychain path narrow the scope. Choose an item and use
-**Use this reference** explicitly; listing alone changes no account choice.
-Native errors, unsafe or unsupported Keychains, contradictory filtered results
-and unexpected secret data still fail the whole lookup. Successful results from
-another Keychain are not shown as a partial success. The native search list can include a system-owned Keychain that the reader
-rejects. In that case, enter the exact path of a supported user-owned Keychain
-to browse its items; the companion does not skip an unsupported Keychain silently.
-Exact incoming suggestions
-and recovery checks remain strict. Metadata selection does not test password
-access or provider acceptance.
+**Save is separate from Start.** It does not start/activate the router, restart
+Codex, or turn project routing On. Choose **Start router (routing Off)** explicitly
+when ready. Initial integration still uses **Activate for provider…**, a manual
+Codex restart, a working reply, and **I restarted Codex and received a routed
+response**. After integration, start the router before Codex sends requests through
+it. Saving or readiness does not establish key access, provider acceptance or billing.
 
-Choose the **Default account** explicitly, even for the first account. Incoming
-credential confirmation in Advanced is a separate choice: it must identify the
-item matching the token the desktop already sends, while the outgoing default can
-use a different item and HTTPS origin. Never infer one role from the other. A
-saved configuration without both roles stays incomplete and cannot Start. The
-configured default label and matching readiness do not prove that Keychain access,
-the gateway, the account or billing attribution works; access is checked on an
-actual request.
+### Saved-key search and exceptional locations
 
-**Add account…** preserves the current default and project assignments, including
-when adding the first account to an empty file. **Choose default…** requires its
-own Save action. A schema-1 import preserves every complete endpoint/reference
-pair, including unused targets and explicit targets equal to the old global pair.
-Legacy labels import as explicit inheritance; unresolved enabled aliases remain
-missing targets. Import preserves mapping keys, optional-property absence, the
-original direct URL and a private byte-exact checkpoint. The new companion requires
-migration before Start; schema-1 standalone serving keeps its historical behavior.
+**Find saved keys** queries one supported default user Keychain, even if the native
+global search list also contains System Keychain. The UI shows the actual completed
+scope. **Advanced search options** has **Service filter (optional)**, **Account
+filter (optional)** and **Other Keychain location (optional)**. These identify a
+Keychain item; they are separate from your project account's name and API address.
+An exact supported user-owned path does not change the default or search list.
+An unsupported/denied requested scope fails the whole search; results are not
+silently collected from other locations. Omitted unusable service/account rows
+have a visible count, distinct from a genuinely empty query. Duplicate exact
+identities remain ambiguous. Metadata selection never retrieves the secret.
 
-Forms can be browsed while routing runs. Save requires safe direct recovery,
-confirmation where required, no owned listener and an empty selected port. Off
-alone does not authorize Save, Stop or Quit. Stop safely, save, then explicitly
-Start; each new managed start loads the saved configuration in Off. There is no
-running reload or pending configuration save. **Restore direct** returns to the
-preserved desktop connection, which can differ from the router default. Incomplete
-or invalid accounts block routing while validated original-direct recovery remains
-available; unsafe core configuration or recovery records still block.
+Suggestions recognize the supported fixed `/usr/bin/security` helper including
+valid optional `timeout_ms` and `refresh_interval_ms`; unsupported/ambiguous shapes
+use the visible manual fallback. The companion neither executes these helpers
+nor broadens authentication support. New items are add-only, with the native
+reader-compatible access policy; Data Protection/iCloud-only items are unsupported.
+Intentional file-backed Security/ACL API deprecation diagnostics remain visible.
 
-A native add can succeed before configuration linking fails. Retain the private
-`account-setup.json` receipt and use **Check operation outcome**; do not recreate
-or automatically delete the item. Exact metadata and saved state reconcile the
-predetermined identity without retrieving its secret. An uncertain helper keeps
-writes and dismissal blocked until it exits and its result is checked. Existing
-or stale `.activation.lock` evidence is never adopted, signalled or removed
-automatically; independently inspect its origin and resolve it locally, preserving
-receipts/checkpoints and recovery evidence. Account editing/deletion remains
-deferred. See the [account setup validation record](validation/companion-account-default-setup.md)
-for its completed local acceptance, bounded native/live observations and remaining
-evidence limits.
+### Finish later, resume, and recovery
+
+**Save and finish later** stores one non-secret draft for the exact task and
+source/context. Relaunch and choose **Resume setup**. Name/address, references,
+explicit choices, pending account identity and custom new-Keychain path survive;
+pasted API keys do not. Enter a pasted key again. Back/Next can retain it only in
+session memory; changing its method, leaving the guide, pausing, discarding or
+consuming a save attempt clears it. No secret or secret-derived hash enters drafts.
+
+Closing unfinished work offers **Finish later**, **Discard setup**, or **Keep
+working**. A failed draft write leaves the form open with visible feedback and
+clears the pasted value. **Discard unfinished setup…** asks before removing that
+progress, and never removes accounts, original settings, items or recovery evidence.
+To open a different file when a draft conflicts, resolve the draft explicitly first.
+A ready existing setup remains usable alongside a later **Add account…** draft;
+adding preserves its default/assignments. **Choose default…** is its own guided
+save. **Browse projects** remains read-only during unfinished setup. Switching
+configuration is under **Advanced** → **Setup** → **Open another setup…**.
+
+Drafts are separate from runnable configuration, operational journals and native
+creation receipts. Fixed `.setup-draft-recovery.json` temporarily retains validated
+prior progress during replacement. It is recovery evidence, not another resumable
+slot. Leftover or changed evidence blocks normal operations: preserve it and
+inspect the reported outcome rather than removing it to force another attempt.
+Publication errors distinguish not-published, uncertain, and published outcomes.
+If configuration saving succeeded but draft cleanup failed, setup may already be
+ready: the app reports this and reconciles exact saved state/receipt on relaunch.
+That cleanup error does not authorize creating the key again.
+
+Account/default saves need fresh same-context Direct settings, any required direct
+response confirmation, no owned listener, an independently empty selected port,
+and no conflicting recovery, mutation or lock. Routing Off alone is insufficient.
+Forms remain available for review while routing runs. **Restore direct**, restart
+Codex, confirm a working direct reply, and safely **Stop owned router** before such
+saves. Each later Start loads saved state in Off; this adds no general live reload.
+
+A native add may succeed before configuration linking fails. Preserve the private
+`account-setup.json` receipt, checkpoint and `.activation.lock`; use **Check
+operation outcome**. Do not recreate/delete the item or blindly repeat Save.
+Uncertain helpers block writes and dismissal until the exact helper exits and fresh
+evidence reconciles its result. Stale locks are never automatically removed,
+adopted or used to signal a PID. Recovery/guarded Quit obligations take precedence
+over unfinished setup. Unsafe core/record evidence stays blocked. Imports preserve
+complete endpoint/reference pairs, unused targets, exact aliases/mapping keys,
+optional-property absence, original-direct recovery and byte-exact checkpoints;
+unresolved enabled targets remain failures. Companion Start requires ready schema
+2; standalone schema 1 stays compatible. Account editing/deletion remains deferred.
+
+### Repeat first use with disposable state
+
+Use an unlocked macOS session for actual windows/Save-panel checks. A locked session
+is a failed environmental precondition, not permission to skip native acceptance.
+This procedure exercises synthetic setup without a real-provider request, desktop
+restart, real key in command arguments, or renaming/deleting your installation.
+Its [validation record](validation/companion-guided-account-setup.md) identifies
+the passing native/package checks, separate Save-callback and folder-navigation
+evidence, and the pending final whole-branch review.
+
+There are two distinct repeat procedures:
+
+- **Clean welcome only:** the package case below launches the signed app with no
+  companion/router state and a synthetic compatible provider. Its auth command
+  deliberately does not exist. It proves entry/isolation, and cannot automatically
+  complete original-key selection or either full setup path.
+- **Complete both key paths:** the native integration case below creates an owned
+  disposable file-backed Keychain, provisions a public synthetic original item
+  through the production native API, and points the fixture's recognized helper
+  at that exact item. It drives saved-key and pasted-key completion, pause/relaunch,
+  ready-existing entry and import. It never calls the provider or Start.
+
+Run these independently after a current signed build, without other GUI suites:
+
+```sh
+node --test --test-name-pattern='native clean signed app displays welcome' test/companion-package.test.js
+swift test --package-path companion --filter GuidedSetupIntegrationTests
+```
+
+The clean fixture's provider file contains only synthetic non-secret values:
+
+```toml
+model_provider = "synthetic"
+[model_providers.synthetic]
+base_url = "https://synthetic.invalid/v1"
+wire_api = "responses"
+supports_websockets = false
+[model_providers.synthetic.auth]
+command = "/synthetic/must-not-run"
+args = []
+```
+
+Write this only into the disposable home's `.codex/config.toml`, with mode 0600.
+It intentionally cannot supply an original-key suggestion until an owned original
+fixture item and its exact supported helper reference are separately provisioned.
+
+For a retained interactive child, follow the exact preparation/ownership sequence
+in `test/companion-package.test.js`, case **native clean signed app displays welcome
+in an isolated home**. The following are required parts of the procedure, including
+when adapting it for a human walkthrough:
+
+1. Retain the normal app's current state and leave it alone. Copy the signed bundle
+   into a newly allocated temporary directory outside the checkout. Allocate a
+   separate home with `mkdtemp` under canonical `realpath(~/Library/Caches)`, prefix
+   `codex-router-clean-home-`, mode 0700. Record directory type, uid, device and
+   inode. The home must use this canonical spelling: Foundation normalizes some
+   temporary-directory spellings, which the workspace's exact-path guard rejects.
+2. Create that home's private `.codex/config.toml` with a synthetic HTTP Responses
+   provider, HTTPS `https://synthetic.invalid/v1`, WebSockets disabled, and a
+   deliberately nonexistent auth helper. Keep `.codex-project-router` absent.
+   Link the validated installed Node 24 into the synthetic home's
+   `.nvm/versions/node/v24.0.0/bin/node`; this models ordinary runtime discovery
+   without pre-seeding application state.
+3. Prepare the package fixture's Seatbelt profile denying read/write to lexical
+   and resolved checkout paths, real `~/.codex` and `~/.codex-project-router`, and
+   outbound network. Resolve real-home symlink targets as well if those directories
+   are symlinks. Copy the existing owned-PID window probe outside the checkout.
+4. Spawn the relocated bundle's `Contents/MacOS/CodexProjectRouter` executable
+   through `/usr/bin/sandbox-exec -f [owned profile]` as a retained child. Set a
+   **child-only** environment with both `HOME` and `CFFIXED_USER_HOME` equal to the
+   disposable home, `PATH=/usr/bin:/bin`, and the fixture's ordinary locale/temp
+   variables. Never export replacement home values to your working shell. The
+   native production app discovers home through Foundation; `HOME` alone does
+   not isolate it. Do not use `open`/LaunchServices to substitute another process.
+5. Before interaction, use the existing native observer for that exact child PID
+   and `/usr/sbin/lsof -a -p [child PID] -Fn`. Require the disposable home's
+   `.codex-project-router/companion/instance.lock` and absence of the real-home
+   lock. Verify the untouched provider bytes and empty selection. If window,
+   lock or home evidence differs, stop/reap only that child and preserve evidence.
+6. To go beyond welcome, separately provision an owned disposable file-backed
+   Keychain/original item, following `OwnedScratchKeychain` and
+   `GuidedSetupIntegrationTests.setUp()`. Use only public synthetic values through
+   native entry/API, and an explicit helper reference to that disposable item.
+   Neither a home override nor a private Codex folder isolates the macOS Keychain.
+   Browse this exact path in **Advanced search options** for saved-key completion;
+   in paste mode enter it in **Advanced — where to save this key**. Do not allow
+   automatic discovery to place walkthrough keys in your normal default Keychain.
+7. Complete the guide to ready, without Start/activation. Repeat Finish later and
+   relaunch using the same disposable home, requiring pasted-key re-entry. Reopen
+   its ready setup directly and through **Open an existing setup…** / **Open
+   another setup…**; preserve the ready setup while pausing a second account.
+   Use a separate owned home for another fresh first-use run. Do not copy actual
+   configuration or recovery evidence into either fixture.
+8. Quit/stop and reap the retained child before cleanup. The owned-Keychain helper
+   rechecks identity, removes only a search-list entry added for its own item,
+   deletes that owned Keychain through Security, verifies sidecars/default-handle
+   preservation, then removes the owned root. Recheck type/uid/device/inode before
+   deleting the allocated Caches home; changed identity or failed cleanup keeps
+   the evidence for inspection. Remove only the separately allocated copied-app
+   directory. Never delete normal companion state, remove unrelated Keychains,
+   or change the default/search list wholesale.
+
+The automated cases perform bounded observation and cleanup themselves. A human
+walkthrough must retain its own exact child until finished and perform the same
+checks afterward; the fixture does not install a second normal setup or offer a
+production reset switch. Return to normal by launching the ordinary app with its
+normal environment after the owned child exits. No real file needs restoring,
+because the real state was denied access throughout.
 
 ## Original connection and projectless chats
 
@@ -541,7 +691,7 @@ limitations. The separate [projectless acceptance record](validation/projectless
 records bounded native/live observations, the separately proven guarded
 routed-response confirmation and exact recovery. The earlier specification MISSING
 result remains historical; fresh sequential specification and quality reviews
-passed with no findings. Local delivery of this increment is complete.
+passed with no findings. Local delivery of that earlier projectless increment is complete.
 Historical validation reports retain their original scope and limitations.
 
 ## Development checks
