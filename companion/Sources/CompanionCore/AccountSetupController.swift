@@ -177,7 +177,7 @@ import Observation
         return AccountRecord(id: a.id, displayName: a.displayName, upstreamBaseUrl: a.upstreamBaseUrl, credential: credential)
     }
     private static func accounts(_ change: SetupChange) -> [AccountRecord] {
-        switch change { case let .createConfiguration(a, _, _), let .addAccount(a, _): return [a]; case let .migrate(a, _, _): return a; case .setDefault: return [] }
+        switch change { case let .createConfiguration(a, _, _), let .addAccount(a, _, _): return [a]; case let .migrate(a, _, _): return a; case .setDefault: return [] }
     }
     private static func validated(_ change: SetupChange, against p: SetupPreview) throws -> SetupChange {
         func normalized(_ a: AccountRecord) throws -> AccountRecord {
@@ -197,9 +197,9 @@ import Observation
                       candidate.credential == nil || chosen.credential == candidate.credential else { throw CompanionError.protocolFailure }
             }
             result = .migrate(accounts: a, incomingCredential: incoming, defaultAccountId: id)
-        case let .addAccount(a, incoming):
-            guard p.sourceKind == "accounts", !p.accounts.contains(where: { $0.id == a.id }) else { throw CompanionError.protocolFailure }
-            result = .addAccount(account: try normalized(a), incomingCredential: incoming)
+        case let .addAccount(a, incoming, id):
+            guard p.sourceKind == "accounts", !p.accounts.contains(where: { $0.id == a.id }), id == nil || p.defaultAccountId == nil else { throw CompanionError.protocolFailure }
+            result = .addAccount(account: try normalized(a), incomingCredential: incoming, defaultAccountId: id)
         case let .setDefault(id, incoming):
             guard p.sourceKind == "accounts" else { throw CompanionError.protocolFailure }
             result = .setDefault(defaultAccountId: id, incomingCredential: incoming)
@@ -211,7 +211,7 @@ import Observation
               expected.defaultAccountId == nil || records.contains(where: { $0.id == expected.defaultAccountId }),
               expected.incomingCredential == nil || expected.incomingCredential!.isValid else { throw CompanionError.protocolFailure }
         switch result {
-        case let .addAccount(_, incoming), let .setDefault(_, incoming):
+        case let .addAccount(_, incoming, _), let .setDefault(_, incoming):
             guard incoming == nil || p.incomingCredential == nil || incoming == p.incomingCredential else { throw CompanionError.protocolFailure }
         default: break
         }
@@ -223,7 +223,7 @@ import Observation
         switch change {
         case let .createConfiguration(a, incoming, id): p.accounts = [preview(a)]; p.incomingCredential = incoming; p.defaultAccountId = id
         case let .migrate(a, incoming, id): p.accounts = a.map(preview); p.incomingCredential = incoming; p.defaultAccountId = id
-        case let .addAccount(a, incoming): p.accounts.append(preview(a)); if let incoming { p.incomingCredential = incoming }
+        case let .addAccount(a, incoming, id): p.accounts.append(preview(a)); if let incoming { p.incomingCredential = incoming }; if let id { p.defaultAccountId = id }
         case let .setDefault(id, incoming): p.defaultAccountId = id; if let incoming { p.incomingCredential = incoming }
         }
         return p

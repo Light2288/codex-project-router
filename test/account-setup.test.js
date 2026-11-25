@@ -356,3 +356,32 @@ for (const url of [
     assert.equal(await readFile(f.providerPath,"utf8"),f.original);
   });
 }
+
+test("incomplete addition explicitly supplies incoming and default in one transaction", async t => {
+  for (const chooseExisting of [false, true]) {
+    const f = await fixtureSetup(t, "accounts");
+    f.config.accountRouting.incomingCredential = null; f.config.accountRouting.defaultAccountId = null;
+    if (!chooseExisting) { f.config.accountRouting.accounts = {}; f.config.accountRouting.routeAccounts = {}; }
+    await f.saveConfig();
+    const p = await f.preview(), account = newAccount(), beforeProvider = await readFile(f.providerPath);
+    const chosen = chooseExisting ? A1 : account.id;
+    const result = await f.commit(p, {kind: "add_account", account, incomingCredential: ref, defaultAccountId: chosen});
+    const saved = JSON.parse(await readFile(f.configPath));
+    assert.equal(result.setupState, "ready"); assert.equal(saved.accountRouting.defaultAccountId, chosen);
+    assert.deepEqual(saved.accountRouting.incomingCredential, ref);
+    assert.deepEqual(saved.projectRoutes, f.config.projectRoutes);
+    assert.deepEqual(await readFile(f.providerPath), beforeProvider);
+  }
+});
+
+test("addition rejects null, unknown and existing-default replacement without writing", async t => {
+  for (const scenario of ["null", "unknown", "existing", "extra"]) {
+    const f = await fixtureSetup(t, "accounts");
+    if (scenario !== "existing") { f.config.accountRouting.defaultAccountId = null; await f.saveConfig(); }
+    const p = await f.preview(), before = await readFile(f.configPath), account = newAccount();
+    const change = {kind: "add_account", account, defaultAccountId: scenario === "null" ? null : scenario === "unknown" ? randomUUID() : account.id};
+    if (scenario === "extra") change.extra = true;
+    await assert.rejects(f.commit(p, change), {code: "ACCOUNT_SETUP_INVALID"});
+    assert.deepEqual(await readFile(f.configPath), before);
+  }
+});

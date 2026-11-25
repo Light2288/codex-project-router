@@ -251,6 +251,22 @@ import UniformTypeIdentifiers
         }
     }
 
+    func testFlowNavigationAndPausingNeverMutateBackendOrCreateItems() async throws {
+        try await withSetup { _, setup, backend in
+            var source = try XCTUnwrap(setup.preview)
+            source.configurationRevision = String(repeating: "a", count: 64)
+            source.incomingHint = .init(service: "desktop", account: "original")
+            let flow = AccountSetupFlow(preview: source, intent: .add)
+            let id = flow.form.accounts[0].id
+            flow.form.accounts[0].displayName = "Work"; flow.form.accounts[0].upstreamBaseUrl = "https://work.example/api"
+            try flow.next(); flow.selectKeyMethod(.savedItem, for: id)
+            flow.form.accounts[0].credential = .init(keychainPath: "/synthetic/items.keychain-db", service: "Work", account: "Work")
+            try flow.next(); flow.back(); try flow.next()
+            _ = try flow.makeDraft(id: UUID()); flow.clearSecret()
+            XCTAssertEqual(backend.commits, 0); XCTAssertEqual(backend.starts, 0); XCTAssertEqual(backend.activations, 0)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: backend.preview.context.configPath))
+        }
+    }
     func testAddingThroughFormPreservesDefaultAndBindingsWithoutActivation() async throws {
         try await withSetup { router, setup, backend in
             var form = AccountSetupForm(preview: try XCTUnwrap(setup.preview), intent: .add)
@@ -299,7 +315,7 @@ import UniformTypeIdentifiers
             await router.refreshAndWait()
             backend.holdCommit = true
             var form = AccountSetupForm(preview: try XCTUnwrap(setup.preview), intent: .setDefault)
-            form.defaultSelection = AccountSetupForm.noDefault
+            form.defaultSelection = "11111111-1111-4111-8111-111111111111"
             let change = try form.change()
             let saving = Task { await setup.save(change) }
             await backend.waitForCommit()
@@ -316,7 +332,7 @@ import UniformTypeIdentifiers
             window.performClose(nil)
             XCTAssertFalse(window.isVisible)
             XCTAssertEqual(policies, [.regular, .accessory])
-            XCTAssertNil(setup.preview?.defaultAccountId); XCTAssertFalse(router.canStart)
+            XCTAssertEqual(setup.preview?.defaultAccountId, "11111111-1111-4111-8111-111111111111"); XCTAssertTrue(router.canStart)
             XCTAssertEqual(backend.activations, 0); XCTAssertEqual(backend.starts, 0)
         }
     }
@@ -347,9 +363,9 @@ import UniformTypeIdentifiers
         if holdCommit { await withCheckedContinuation { commitWaiter = $0 } }
         guard context == preview.context, revision == preview.configurationRevision else { throw CompanionError.protocolFailure }
         switch change {
-        case let .addAccount(account, incoming):
+        case let .addAccount(account, incoming, id):
             preview.accounts.append(.init(id: account.id, displayName: account.displayName, upstreamBaseUrl: account.upstreamBaseUrl, credential: account.credential, sourceAlias: nil))
-            if let incoming { preview.incomingCredential = incoming }
+            if let incoming { preview.incomingCredential = incoming }; if let id { preview.defaultAccountId = id }
         case let .setDefault(id, incoming):
             preview.defaultAccountId = id; if let incoming { preview.incomingCredential = incoming }
         default: throw CompanionError.protocolFailure

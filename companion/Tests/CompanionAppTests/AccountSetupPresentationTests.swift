@@ -11,9 +11,16 @@ import CompanionCore
         let direct = SetupPreview.Account(id: accountID, displayName: "Default", upstreamBaseUrl: "https://direct.example/v1", credential: source == "missing" ? nil : source == "enabled" ? incoming : outgoing, sourceAlias: nil)
         return SetupPreview(context: .init(configPath: "/synthetic/config.json", codexHome: "/synthetic/codex", providerId: "provider", listenPort: 43123), configurationRevision: "synthetic", setupState: source == "accounts" ? "ready" : "migration_required", sourceKind: source, accounts: [direct], routeAccounts: ["legacy": nil], incomingCredential: ["accounts", "enabled"].contains(source) ? incoming : nil, defaultAccountId: source == "accounts" ? accountID : nil, incomingHint: nil, originalDirect: direct)
     }
+    private func creationForm() -> AccountSetupForm {
+        var form = AccountSetupForm(preview: preview(), intent: .add)
+        form.accounts[0].id = accountID
+        form.accounts[0].displayName = "Work"
+        form.accounts[0].upstreamBaseUrl = "https://work.example/api"
+        return form
+    }
     func testFirstAccountNeedsExplicitDefault() throws {
         // Selecting an outgoing item must never silently designate it as incoming or default.
-        var form = AccountSetupForm(preview: preview(), intent: .add)
+        var form = creationForm()
         form.accounts[0].credential = outgoing
         XCTAssertThrowsError(try form.change())
         form.incomingSelection = incoming; form.incomingConfirmed = true
@@ -26,8 +33,7 @@ import CompanionCore
         var unconfirmed = form; unconfirmed.incomingConfirmed = false
         XCTAssertThrowsError(try unconfirmed.change())
         form.defaultSelection = AccountSetupForm.noDefault
-        guard case let .createConfiguration(_, _, selectedDefault) = try form.change() else { return XCTFail("Expected creation") }
-        XCTAssertNil(selectedDefault, "Explicit incomplete setup is allowed, but must stay incomplete")
+        XCTAssertThrowsError(try form.change(), "Finishing later stores a draft, never a partial runnable configuration")
     }
     func testAddingAccountPreservesDefaultAndAssignments() throws {
         let source = preview(source: "accounts")
@@ -35,16 +41,18 @@ import CompanionCore
         form.accounts[0].displayName = "Work"
         form.accounts[0].upstreamBaseUrl = "HTTPS://WORK.EXAMPLE:443/api/"
         form.accounts[0].credential = outgoing
-        guard case let .addAccount(account, incomingChange) = try form.change() else { return XCTFail("Add must not designate a default") }
+        guard case let .addAccount(account, incomingChange, defaultChange) = try form.change() else { return XCTFail("Add must not designate a default") }
         XCTAssertNotEqual(account.id, accountID)
         XCTAssertEqual(account.upstreamBaseUrl, "https://work.example/api")
-        XCTAssertNil(incomingChange)
+        XCTAssertNil(incomingChange); XCTAssertNil(defaultChange)
         XCTAssertEqual(source.defaultAccountId, accountID)
         XCTAssertTrue(form.defaultIsPreserved)
         var defaultForm = AccountSetupForm(preview: source, intent: .setDefault)
         XCTAssertThrowsError(try defaultForm.change(), "Opening a picker is not a selection")
         defaultForm.defaultSelection = AccountSetupForm.noDefault
-        XCTAssertEqual(try defaultForm.change(), .setDefault(defaultAccountId: nil))
+        XCTAssertThrowsError(try defaultForm.change())
+        defaultForm.defaultSelection = accountID
+        XCTAssertEqual(try defaultForm.change(), .setDefault(defaultAccountId: accountID))
     }
     func testImportShowsPreservedAndUnresolvedBindings() throws {
         var source = preview(source: "enabled")
@@ -85,9 +93,9 @@ import CompanionCore
         XCTAssertTrue(form.needsIncomingChoice)
         XCTAssertThrowsError(try form.change())
         form.incomingConfirmed = true
-        guard case let .migrate(_, selected, _) = try form.change() else { return XCTFail("Expected import") }
-        XCTAssertNil(selected, "An explicitly unset legacy verifier leaves setup incomplete")
-        form.incomingSelection = incoming
+        XCTAssertThrowsError(try form.change(), "An unset verifier must pause as a draft")
+        form.incomingSelection = incoming; form.incomingConfirmed = true
+        form.defaultSelection = accountID
         guard case let .migrate(_, selected, _) = try form.change() else { return XCTFail("Expected import") }
         XCTAssertEqual(selected, incoming)
     }
@@ -164,7 +172,7 @@ import CompanionCore
         entry.value = "SYNTHETIC_UI_SENTINEL"; entry.clear(); XCTAssertEqual(entry.value, "")
     }
     func testExplicitCreationPathDoesNotDependOnDefaultKeychainDiscovery() throws {
-        var form = AccountSetupForm(preview: preview(), intent: .add)
+        var form = creationForm()
         try form.useNewCredential(for: accountID, keychainPath: "")
         XCTAssertEqual(form.nativeAccountID, accountID)
         XCTAssertEqual(form.accounts[0].credential?.keychainPath, "")
@@ -180,7 +188,7 @@ import CompanionCore
         XCTAssertThrowsError(try migration.useNewCredential(for: accountID, keychainPath: "/synthetic/owned-disposable.keychain-db"), "Saved paired references cannot be replaced during import")
     }
     func testNativeSubmissionUsesExplicitKeychainAndClearsEntryBeforeAwait() throws {
-        var form = AccountSetupForm(preview: preview(), intent: .add)
+        var form = creationForm()
         form.accounts[0].credential = CredentialReference(keychainPath: "/synthetic/owned-disposable.keychain-db", service: "created", account: "new")
         form.nativeAccountID = accountID
         form.incomingSelection = incoming; form.incomingConfirmed = true; form.defaultSelection = accountID
@@ -196,19 +204,25 @@ import CompanionCore
         XCTAssertEqual(entry.value, "")
     }
     func testInvalidCredentialReferenceIsExplainedBeforeNativeSubmission() throws {
-        var form = AccountSetupForm(preview: preview(), intent: .add)
+        var form = creationForm()
         form.accounts[0].credential = .init(keychainPath: "relative.keychain-db", service: "created", account: "new")
-        form.incomingConfirmed = true; form.defaultSelection = accountID
-        XCTAssertThrowsError(try form.change())
+        form.incomingSelection = incoming; form.incomingConfirmed = true; form.defaultSelection = accountID
+        XCTAssertThrowsError(try form.change()) { error in
+            guard case AccountFormError.credential = error else { return XCTFail("Expected invalid reference, got \(error)") }
+        }
     }
     func testInvalidNameAndEndpointAreRejectedBeforeSecretTransfer() throws {
-        var form = AccountSetupForm(preview: preview(), intent: .add)
-        form.accounts[0].credential = outgoing; form.incomingConfirmed = true
-        form.defaultSelection = accountID
-        form.accounts[0].upstreamBaseUrl = "http://unsafe.example"
-        XCTAssertThrowsError(try form.change())
+        var form = creationForm()
+        form.accounts[0].credential = outgoing
+        form.incomingSelection = incoming; form.incomingConfirmed = true
+        form.accounts[0].upstreamBaseUrl = "http://unsafe.example"; form.defaultSelection = accountID
+        XCTAssertThrowsError(try form.change()) { error in
+            guard case AccountValidationError.invalidUpstreamURL = error else { return XCTFail("Expected invalid endpoint, got \(error)") }
+        }
         form.accounts[0].upstreamBaseUrl = "https://safe.example"
-        form.accounts[0].displayName = "  "
-        XCTAssertThrowsError(try form.change())
+        form.accounts[0].displayName = "  "; form.defaultSelection = accountID
+        XCTAssertThrowsError(try form.change()) { error in
+            guard case AccountFormError.name = error else { return XCTFail("Expected invalid name, got \(error)") }
+        }
     }
 }

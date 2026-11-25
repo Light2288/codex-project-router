@@ -193,11 +193,17 @@ function apply(s,p,change) {
     const {id,...a}=account(change.account); routing.accounts = {[id]:a};
     routing.incomingCredential=change.incomingCredential===null?null:reference(change.incomingCredential); routing.defaultAccountId=change.defaultAccountId;
   } else if (change.kind === "add_account") {
-    const fields = Object.hasOwn(change,"incomingCredential") ? ["kind","account","incomingCredential"] : ["kind","account"];
+    const fields = ["kind","account"];
+    if (Object.hasOwn(change,"incomingCredential")) fields.push("incomingCredential");
+    if (Object.hasOwn(change,"defaultAccountId")) fields.push("defaultAccountId");
     if (!s.file || s.cfg.schemaVersion!==2 || !exact(change,fields)) throw invalid();
     const {id,...a}=account(change.account);
     if (Object.keys(routing.accounts).some(old=>old.toLowerCase()===id.toLowerCase())) throw invalid();
     routing.accounts[id]=a;
+    if (Object.hasOwn(change,"defaultAccountId")) {
+      if (routing.defaultAccountId!==null || typeof change.defaultAccountId!=="string") throw invalid();
+      routing.defaultAccountId=change.defaultAccountId;
+    }
   } else if (change.kind === "set_default") {
     const fields = Object.hasOwn(change,"incomingCredential") ? ["kind","defaultAccountId","incomingCredential"] : ["kind","defaultAccountId"];
     if (!s.file || s.cfg.schemaVersion!==2 || !exact(change,fields)) throw invalid();

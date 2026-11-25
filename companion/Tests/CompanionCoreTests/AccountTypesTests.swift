@@ -53,6 +53,18 @@ final class AccountTypesTests: XCTestCase {
         XCTAssertTrue(resultJSON["checkpointPath"] is NSNull)
     }
 
+    func testAddDefaultIsOptionalAndNeverEncodesNull() throws {
+        let reference = CredentialReference(keychainPath: "/private/synthetic.keychain-db", service: "synthetic", account: "test")
+        let account = AccountRecord(id: "22222222-2222-4222-8222-222222222222", displayName: "New", upstreamBaseUrl: "https://example.invalid/api", credential: reference)
+        for chosen in [nil, account.id] {
+            let change = SetupChange.addAccount(account: account, defaultAccountId: chosen)
+            let bytes = try JSONEncoder().encode(change)
+            let object = try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+            XCTAssertEqual(object["defaultAccountId"] as? String, chosen)
+            XCTAssertFalse(object["defaultAccountId"] is NSNull)
+            XCTAssertEqual(try JSONDecoder().decode(SetupChange.self, from: bytes), change)
+        }
+    }
     func testChangesKeepRequiredNullAndOptionalAbsenceDistinct() throws {
         let reference = CredentialReference(keychainPath: "/private/synthetic.keychain-db", service: "synthetic", account: "test")
         let account = AccountRecord(id: UUID().uuidString, displayName: "Synthetic", upstreamBaseUrl: "https://example.invalid/api", credential: reference)

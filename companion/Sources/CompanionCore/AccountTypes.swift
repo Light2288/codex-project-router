@@ -98,7 +98,7 @@ public struct SetupPreview: Codable, Equatable {
 public enum SetupChange: Codable, Equatable {
     case createConfiguration(account: AccountRecord, incomingCredential: CredentialReference?, defaultAccountId: String?)
     case migrate(accounts: [AccountRecord], incomingCredential: CredentialReference?, defaultAccountId: String?)
-    case addAccount(account: AccountRecord, incomingCredential: CredentialReference? = nil)
+    case addAccount(account: AccountRecord, incomingCredential: CredentialReference? = nil, defaultAccountId: String? = nil)
     case setDefault(defaultAccountId: String?, incomingCredential: CredentialReference? = nil)
     enum CodingKeys: String, CodingKey { case kind, account, accounts, incomingCredential, defaultAccountId }
     public init(from decoder: Decoder) throws {
@@ -106,7 +106,7 @@ public enum SetupChange: Codable, Equatable {
         switch try c.decode(String.self, forKey: .kind) {
         case "create_configuration": self = .createConfiguration(account: try c.decode(AccountRecord.self, forKey: .account), incomingCredential: try c.decodeIfPresent(CredentialReference.self, forKey: .incomingCredential), defaultAccountId: try c.decodeIfPresent(String.self, forKey: .defaultAccountId))
         case "migrate": self = .migrate(accounts: try c.decode([AccountRecord].self, forKey: .accounts), incomingCredential: try c.decodeIfPresent(CredentialReference.self, forKey: .incomingCredential), defaultAccountId: try c.decodeIfPresent(String.self, forKey: .defaultAccountId))
-        case "add_account": self = .addAccount(account: try c.decode(AccountRecord.self, forKey: .account), incomingCredential: try c.decodeIfPresent(CredentialReference.self, forKey: .incomingCredential))
+        case "add_account": self = .addAccount(account: try c.decode(AccountRecord.self, forKey: .account), incomingCredential: try c.decodeIfPresent(CredentialReference.self, forKey: .incomingCredential), defaultAccountId: try c.decodeIfPresent(String.self, forKey: .defaultAccountId))
         case "set_default": self = .setDefault(defaultAccountId: try c.decodeIfPresent(String.self, forKey: .defaultAccountId), incomingCredential: try c.decodeIfPresent(CredentialReference.self, forKey: .incomingCredential))
         default: throw CompanionError.protocolFailure
         }
@@ -118,8 +118,8 @@ public enum SetupChange: Codable, Equatable {
             try c.encode("create_configuration", forKey: .kind); try c.encode(account, forKey: .account); try c.encode(incoming, forKey: .incomingCredential); try c.encode(defaultID, forKey: .defaultAccountId)
         case let .migrate(accounts, incoming, defaultID):
             try c.encode("migrate", forKey: .kind); try c.encode(accounts, forKey: .accounts); try c.encode(incoming, forKey: .incomingCredential); try c.encode(defaultID, forKey: .defaultAccountId)
-        case let .addAccount(account, incoming):
-            try c.encode("add_account", forKey: .kind); try c.encode(account, forKey: .account); try c.encodeIfPresent(incoming, forKey: .incomingCredential)
+        case let .addAccount(account, incoming, id):
+            try c.encode("add_account", forKey: .kind); try c.encode(account, forKey: .account); try c.encodeIfPresent(incoming, forKey: .incomingCredential); try c.encodeIfPresent(id, forKey: .defaultAccountId)
         case let .setDefault(defaultID, incoming):
             try c.encode("set_default", forKey: .kind); try c.encode(defaultID, forKey: .defaultAccountId); try c.encodeIfPresent(incoming, forKey: .incomingCredential)
         }

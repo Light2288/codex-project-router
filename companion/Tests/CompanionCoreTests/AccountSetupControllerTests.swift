@@ -22,6 +22,22 @@ import Security
     override func tearDown() async throws { setup = nil; router = nil; backend = nil; keychain = nil; native = nil; try FileManager.default.removeItem(at: root) }
     var change: SetupChange { .addAccount(account: account) }
 
+    func testIncompleteAdditionCanAtomicallyFillIncomingAndDefault() async throws {
+        backend.preview.incomingCredential = nil; backend.preview.defaultAccountId = nil; backend.preview.accounts = []
+        await setup.refresh()
+        await setup.save(.addAccount(account: account, incomingCredential: account.credential, defaultAccountId: account.id))
+        XCTAssertEqual(setup.state, .saved); XCTAssertEqual(backend.commits, 1)
+        XCTAssertEqual(setup.preview?.defaultAccountId, account.id)
+        XCTAssertEqual(setup.preview?.incomingCredential, account.credential)
+        XCTAssertEqual(setup.preview?.accounts.count, 1)
+        XCTAssertTrue(native.added.isEmpty); XCTAssertEqual(backend.starts, 0)
+    }
+    func testAdditionCannotReplaceAnExistingDefault() async throws {
+        let original = backend.preview.defaultAccountId
+        await setup.save(.addAccount(account: account, defaultAccountId: account.id))
+        XCTAssertEqual(backend.commits, 0); XCTAssertEqual(backend.preview.defaultAccountId, original)
+        XCTAssertTrue(native.added.isEmpty)
+    }
     func testCredentialBrowsingReturnsOmissionsWithoutMutation() async throws {
         let before = try XCTUnwrap(setup.preview)
         native.searchPaths = [native.defaultPath, "/Library/Keychains/System.keychain"]
@@ -430,7 +446,7 @@ import Security
     func commitSetup(_ change: SetupChange, context: ActivationContext, revision: String, operationID: String) async throws -> SetupCommitResult {
         commits += 1
         switch change {
-        case let .addAccount(a, incoming): preview.accounts.append(.init(id: a.id, displayName: a.displayName, upstreamBaseUrl: a.upstreamBaseUrl, credential: a.credential, sourceAlias: nil)); if let incoming { preview.incomingCredential = incoming }
+        case let .addAccount(a, incoming, id): preview.accounts.append(.init(id: a.id, displayName: a.displayName, upstreamBaseUrl: a.upstreamBaseUrl, credential: a.credential, sourceAlias: nil)); if let incoming { preview.incomingCredential = incoming }; if let id { preview.defaultAccountId = id }
         case let .setDefault(id, incoming): preview.defaultAccountId = id; if let incoming { preview.incomingCredential = incoming }
         case let .createConfiguration(a, incoming, id): preview.accounts = [.init(id: a.id, displayName: a.displayName, upstreamBaseUrl: a.upstreamBaseUrl, credential: a.credential, sourceAlias: nil)]; preview.defaultAccountId = id; preview.incomingCredential = incoming
         case let .migrate(accounts, incoming, id): preview.accounts = accounts.map { .init(id: $0.id, displayName: $0.displayName, upstreamBaseUrl: $0.upstreamBaseUrl, credential: $0.credential, sourceAlias: nil) }; preview.defaultAccountId = id; preview.incomingCredential = incoming
