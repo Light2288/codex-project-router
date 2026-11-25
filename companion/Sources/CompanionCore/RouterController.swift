@@ -80,6 +80,7 @@ import Darwin
     private var stoppingID: UUID?
     private var deferredReadinessLoss = false
 
+    public var setupWorkspaceRoot: URL { store.directory.deletingLastPathComponent() }
     public var recoveryContext: ActivationContext? { dependencyContext }
     public var needsManualListenerCleanup: Bool {
         ownedRouter == nil && (lastStopOutcome?.portState == .occupied || inspection?.provider.proxyReady == true)
@@ -146,7 +147,14 @@ import Darwin
                 selectedConfiguration = URL(fileURLWithPath: path)
             } else {
                 let normal = store.directory.deletingLastPathComponent().appendingPathComponent("config.json")
-                if FileManager.default.fileExists(atPath: normal.path) { selectedConfiguration = normal.resolvingSymlinksInPath() }
+                let directory = normal.deletingLastPathComponent()
+                let knownEvidence = ["activation.json", "account-setup.json", ".activation.lock", "companion-journal.json"].contains {
+                    var info = stat()
+                    return lstat(directory.appendingPathComponent($0).path, &info) == 0 || errno != ENOENT
+                }
+                if FileManager.default.fileExists(atPath: normal.path) || knownEvidence {
+                    selectedConfiguration = normal.resolvingSymlinksInPath()
+                }
             }
             selectedNode = journal.nodeExecutablePath.map { URL(fileURLWithPath: $0) }
             if let selectedNode { backend.setNodeExecutable(selectedNode) }
@@ -218,7 +226,7 @@ import Darwin
         guard setupReserved, let setup = backend as? any AccountSetupBackend else { throw CompanionError.mutationBusy }
         if includePreview {
             let fresh = try await authoritativeSetupPreview(setup)
-            guard fresh.context == expected.context, fresh.configurationRevision == expected.configurationRevision else { throw CompanionError.mutationBusy }
+            guard fresh == expected else { throw CompanionError.mutationBusy }
         } else {
             try await verifySetupDirect(expected.context)
             guard await setup.probeSetupPort(expected.context) == .empty else { throw CompanionError.mutationBusy }
@@ -231,7 +239,7 @@ import Darwin
         try await verifySetupDirect(preview.context)
         guard await setup.probeSetupPort(preview.context) == .empty else { throw CompanionError.mutationBusy }
         let latest = try await setup.previewSetup(configPath: selectedConfiguration, browseHome: browseHome)
-        guard latest.context == preview.context, latest.configurationRevision == preview.configurationRevision else { throw CompanionError.mutationBusy }
+        guard latest == preview else { throw CompanionError.mutationBusy }
         return latest
     }
     private func verifySetupDirect(_ context: ActivationContext) async throws {
@@ -254,6 +262,46 @@ import Darwin
     public func finishAccountSetup() {
         mutationRequiresReconciliation = backend.mutationRequiresReconciliation || uncertainSetupOperationID != nil || configurationLockRequiresResolution
         if setupReserved { setupReserved = false; releaseInspectionSlot(); finish() }
+    }
+
+    /// A pending location becomes selected only at the user's final first-setup Save.
+    public func prepareFirstSetupDestination(_ path: URL) async throws {
+        guard canSelectConfiguration, let setup = backend as? any AccountSetupBackend,
+              path.isFileURL, path.path.hasPrefix("/"), path == path.resolvingSymlinksInPath(),
+              begin() else { throw CompanionError.mutationBusy }
+        defer { finish() }
+        await acquireInspectionSlot()
+        defer { releaseInspectionSlot() }
+        guard await inspectInSlot(queryRoutingMode: false), !recoveryObligation, journal.pending == nil,
+              !mutationRequiresReconciliation, !backend.mutationRequiresReconciliation,
+              !assignmentRequiresReconciliation, ownedRouter == nil,
+              inspection?.configuration.state == "missing", inspection?.context == nil,
+              inspection?.provider.recoveryRequired == false,
+              inspection?.provider.proxyReady != true else { throw CompanionError.mutationBusy }
+        if let current = selectedConfiguration {
+            let oldEvidence = SetupTransactionStore(configPath: current)
+            guard try oldEvidence.load() == nil, try oldEvidence.inspectLease() == .absent else { throw CompanionError.mutationBusy }
+            let old = try await setup.previewSetup(configPath: current, browseHome: browseHome)
+            guard old.sourceKind == "missing", await setup.probeSetupPort(old.context) == .empty else { throw CompanionError.mutationBusy }
+        }
+        let candidate = try await setup.previewSetup(configPath: path, browseHome: browseHome)
+        guard candidate.sourceKind == "missing", candidate.context.configPath == path.path,
+              await setup.probeSetupPort(candidate.context) == .empty else { throw CompanionError.mutationBusy }
+        let evidence = SetupTransactionStore(configPath: path)
+        guard try evidence.load() == nil, try evidence.inspectLease() == .absent else { throw CompanionError.mutationBusy }
+        let observed = try await backend.inspect(configPath: path, browseHome: browseHome)
+        guard observed.configuration.state == "missing", observed.context == nil,
+              !observed.provider.recoveryRequired, observed.provider.proxyReady != true,
+              !backend.mutationRequiresReconciliation, ownedRouter == nil,
+              !assignmentRequiresReconciliation else { throw CompanionError.mutationBusy }
+        let latest = try await setup.previewSetup(configPath: path, browseHome: browseHome)
+        guard latest == candidate, await setup.probeSetupPort(candidate.context) == .empty else { throw CompanionError.mutationBusy }
+        var next = journal; next.selectedConfigurationPath = path.path
+        try persist(next)
+        selectedConfiguration = path; inspection = nil; revision = nil
+        assignmentEditor = nil; selectedAssignment = nil; selectedAssignmentProjectID = nil
+        assignmentInspection = nil; assignmentBaseline = nil; assignmentChild = nil; assignmentPortEmpty = false
+        loadSetupEvidence()
     }
 
     public func selectConfiguration(_ path: URL) async {

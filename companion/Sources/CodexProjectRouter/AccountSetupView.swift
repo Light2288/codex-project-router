@@ -29,6 +29,7 @@ struct AccountSetupPresentation {
     let onSave: () -> Void
     let onFinishLater: () -> Void
     let onClose: () -> Void
+    var parentError: String? = nil
     @State private var localError: String?
     @State private var suggestion: CredentialReference?
     @State private var suggestionFeedback: String?
@@ -42,7 +43,7 @@ struct AccountSetupPresentation {
     @State private var feedbackRevision = 0
     @State private var suggestionFeedbackRevision = 0
     private var display: AccountSetupPresentation {
-        .init(state: setup.state, routerCanSave: router.canBeginAccountSetup,
+        .init(state: setup.state, routerCanSave: router.canBeginAccountSetup || setup.canSavePendingDestination,
             createdItem: setup.observedCreatedItem != nil || setup.pendingReceipt?.phase == .itemCreated || setup.pendingReceipt?.phase == .committing)
     }
     private var heading: String {
@@ -93,6 +94,9 @@ struct AccountSetupPresentation {
         .onChange(of: flow.step) { _, _ in
             generation += 1; suggestionBusy = false; suggestion = nil; suggestionFeedback = nil
             keyLocationBusy = false; keyLocationError = nil; localError = nil
+        }
+        .onChange(of: parentError) { _, error in
+            if error != nil { focusFeedback() }
         }
         .onChange(of: setup.state) { _, state in
             if state != .ready { flow.clearSecret() }
@@ -275,7 +279,7 @@ struct AccountSetupPresentation {
     private var footer: some View {
         VStack(alignment: .leading, spacing: 8) {
             Divider()
-            if let error = localError ?? setup.error {
+            if let error = localError ?? parentError ?? setup.error {
                 SetupFeedbackText(message: saveErrorGuidance(error), identifier: "setup-feedback", revision: feedbackRevision, isError: true)
                 if saveErrorGuidance(error) != error {
                     DisclosureGroup("Technical details") { Text(error).font(.caption).textSelection(.enabled) }

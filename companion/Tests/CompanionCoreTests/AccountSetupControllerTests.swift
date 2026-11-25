@@ -284,6 +284,28 @@ import Security
         XCTAssertTrue(native.added.isEmpty); XCTAssertEqual(backend.commits, 0)
         XCTAssertNotNil(setup.error)
     }
+    func testDefaultLocationLookupCannotReturnAfterPreviewIsDiscarded() async throws {
+        let entered = expectation(description: "Default location discovery entered")
+        let gate = DispatchSemaphore(value: 0), security = HeldSetupLocationSecurity()
+        security.entered = { entered.fulfill() }; security.gate = gate
+        let local = AccountSetupController(router: router, backend: backend, keychain: KeychainStore(security: security, companionPath: "/Synthetic.app/Companion"), browseHome: root)
+        await local.refresh()
+        let lookup = Task { try await local.defaultKeychainPath() }
+        await fulfillment(of: [entered], timeout: 2)
+        local.cancelPreview(); gate.signal()
+        do { _ = try await lookup.value; XCTFail("Discarded source must reject the late discovery result") }
+        catch { XCTAssertEqual(error as? CompanionError, .mutationBusy) }
+    }
+    func testIncomingHintChangeDuringFinalRevalidationRejectsBeforeCreation() async throws {
+        let baseline = backend.previews
+        backend.onPreview = { count in
+            if count == baseline + 3 { self.backend.preview.incomingHint = .init(service: "changed", account: "changed") }
+        }
+        await setup.save(change, creatingCredentialFor: account.id, secret: try KeychainSecret("SYNTHETIC"))
+        XCTAssertTrue(native.added.isEmpty); XCTAssertEqual(backend.commits, 0)
+        XCTAssertEqual(setup.state, .ready)
+        XCTAssertNil(try SetupTransactionStore(configPath: URL(fileURLWithPath: context.configPath)).load())
+    }
     func testReceiptPrecedesNativeAndBlocksBackgroundReentry() async throws {
         let entered = expectation(description: "native"), gate = DispatchSemaphore(value: 0)
         native.onCreate = { entered.fulfill(); _ = gate.wait(timeout: .now() + 4) }
@@ -468,4 +490,15 @@ import Security
     func readRoutingMode(_ child: OwnedRouter) async throws -> ProjectRoutingMode { .off }
     func setRoutingMode(_ mode: ProjectRoutingMode, for child: OwnedRouter) async throws -> ProjectRoutingMode { mode }
     func stop(_ child: OwnedRouter) async throws -> StopOutcome { throw CompanionError.unownedChild }
+}
+
+private final class HeldSetupLocationSecurity: KeychainSecurity {
+    var entered: (() -> Void)?, gate: DispatchSemaphore?
+    func searchListPaths() throws -> [String] { [] }
+    func defaultKeychainPath() throws -> String {
+        entered?(); guard gate?.wait(timeout: .now() + 5) == .success else { throw KeychainError.unsupported }
+        return "/synthetic/held.keychain-db"
+    }
+    func metadata(keychainPath: String, query: [String: Any]) throws -> [[String: Any]] { [] }
+    func create(reference: CredentialReference, secret: UnsafeRawBufferPointer, trustedApplicationPaths: [String]) throws { throw KeychainError.unsupported }
 }

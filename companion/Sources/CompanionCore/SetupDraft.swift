@@ -43,21 +43,23 @@ public struct SetupDraft: Codable, Equatable {
         public var displayName: String, upstreamBaseURL: String
         public var keyMethod: KeyMethod?
         public var savedKeyReference: CredentialReference?
-        public init(id: String, displayName: String = "", upstreamBaseURL: String = "", keyMethod: KeyMethod? = nil, savedKeyReference: CredentialReference? = nil) {
+        public var newKeychainPath: String?
+        public init(id: String, displayName: String = "", upstreamBaseURL: String = "", keyMethod: KeyMethod? = nil, savedKeyReference: CredentialReference? = nil, newKeychainPath: String? = nil) {
             self.id = id; self.displayName = displayName; self.upstreamBaseURL = upstreamBaseURL
-            self.keyMethod = keyMethod; self.savedKeyReference = savedKeyReference
+            self.keyMethod = keyMethod; self.savedKeyReference = savedKeyReference; self.newKeychainPath = newKeychainPath
         }
-        private enum CodingKeys: String, CodingKey { case id, displayName, upstreamBaseURL, keyMethod, savedKeyReference }
+        private enum CodingKeys: String, CodingKey { case id, displayName, upstreamBaseURL, keyMethod, savedKeyReference, newKeychainPath }
         public init(from decoder: Decoder) throws {
-            try draftKeys(decoder, allowed: ["id", "displayName", "upstreamBaseURL", "keyMethod", "savedKeyReference"])
+            try draftKeys(decoder, allowed: ["id", "displayName", "upstreamBaseURL", "keyMethod", "savedKeyReference", "newKeychainPath"])
             let c = try decoder.container(keyedBy: CodingKeys.self)
             if c.contains(.savedKeyReference), try !c.decodeNil(forKey: .savedKeyReference) { try draftReferenceKeys(c.superDecoder(forKey: .savedKeyReference)) }
-            self.init(id: try c.decode(String.self, forKey: .id), displayName: try c.decode(String.self, forKey: .displayName), upstreamBaseURL: try c.decode(String.self, forKey: .upstreamBaseURL), keyMethod: try c.decodeIfPresent(KeyMethod.self, forKey: .keyMethod), savedKeyReference: try c.decodeIfPresent(CredentialReference.self, forKey: .savedKeyReference))
+            self.init(id: try c.decode(String.self, forKey: .id), displayName: try c.decode(String.self, forKey: .displayName), upstreamBaseURL: try c.decode(String.self, forKey: .upstreamBaseURL), keyMethod: try c.decodeIfPresent(KeyMethod.self, forKey: .keyMethod), savedKeyReference: try c.decodeIfPresent(CredentialReference.self, forKey: .savedKeyReference), newKeychainPath: try c.decodeIfPresent(String.self, forKey: .newKeychainPath))
             guard isValid else { throw CompanionError.privateState }
         }
         fileprivate var isValid: Bool {
             draftIdentifier(id) && !displayName.contains("\0") && !upstreamBaseURL.contains("\0") &&
-                (savedKeyReference == nil || savedKeyReference!.isValid) && (keyMethod != .newKey || savedKeyReference == nil)
+                (savedKeyReference == nil || savedKeyReference!.isValid) && (keyMethod != .newKey || savedKeyReference == nil) &&
+                (newKeychainPath == nil || (keyMethod == .newKey && draftPath(newKeychainPath!)))
         }
     }
     public struct Source: Codable, Equatable {

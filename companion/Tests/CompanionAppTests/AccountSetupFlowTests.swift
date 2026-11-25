@@ -27,6 +27,24 @@ import CompanionCore
         } else { flow.form.accounts[0].credential = outgoing }
         try flow.next(); flow.confirmDefault(id); try flow.next()
     }
+    func testNewKeyDraftRetainsCustomLocationWithEmptySecretOnResume() throws {
+        let source = preview()
+        let flow = AccountSetupFlow(preview: source, intent: .add)
+        try ready(flow, newKey: true)
+        let id = flow.form.accounts[0].id
+        try flow.form.useNewCredential(for: id, keychainPath: "/synthetic/custom.keychain-db")
+        let draft = try flow.makeDraft(id: UUID())
+        XCTAssertEqual(draft.accounts[0].newKeychainPath, "/synthetic/custom.keychain-db")
+        XCTAssertNil(draft.accounts[0].savedKeyReference)
+        let decoded = try JSONDecoder().decode(SetupDraft.self, from: JSONEncoder().encode(draft))
+        let restored = AccountSetupFlow(preview: source, intent: .add)
+        try restored.restore(decoded, against: source)
+        XCTAssertEqual(restored.form.accounts[0].credential?.keychainPath, "/synthetic/custom.keychain-db")
+        XCTAssertEqual(restored.form.nativeAccountID, id); XCTAssertEqual(restored.secret.value, "")
+        XCTAssertEqual(restored.step, .accountKey(id)); XCTAssertThrowsError(try restored.next())
+        var invalid = draft; invalid.accounts[0].keyMethod = .savedItem
+        XCTAssertThrowsError(try JSONDecoder().decode(SetupDraft.self, from: JSONEncoder().encode(invalid)))
+    }
     func testPendingPastedValueBelongsOnlyToItsAccount() throws {
         var source = preview("legacy")
         source.accounts[0].credential = nil

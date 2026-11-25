@@ -125,7 +125,8 @@ struct ControlsDisclosureState {
     let controller: RouterController
     let navigation: QuitGuidanceNavigation
     var accountSetup: AccountSetupController? = nil
-    @State private var accountSheet: AccountSetupIntent?
+    var onCloseRequested: (() -> Void)? = nil
+    @State private var setupNavigation: SetupNavigation?
     @State private var assignmentProject: Inspection.Entry?
     @State private var editingProjectID: String?
     @State private var showActivationNotice = false
@@ -139,7 +140,74 @@ struct ControlsDisclosureState {
         navigation.requestID == nil ? nil : QuitGuidance.current(for: controller)
     }
 
+    init(controller: RouterController, navigation: QuitGuidanceNavigation, accountSetup: AccountSetupController? = nil, setupNavigation: SetupNavigation? = nil, onCloseRequested: (() -> Void)? = nil) {
+        self.controller = controller; self.navigation = navigation; self.accountSetup = accountSetup; self.onCloseRequested = onCloseRequested
+        _setupNavigation = State(initialValue: setupNavigation ?? accountSetup.map {
+            SetupNavigation(router: controller, setup: $0, workspace: SetupWorkspaceStore(root: controller.setupWorkspaceRoot))
+        })
+    }
     var body: some View {
+        Group {
+            if let setupNavigation, let accountSetup {
+                switch setupNavigation.presentation {
+                case .guide:
+                    if let flow = setupNavigation.flow {
+                        VStack(spacing: 0) {
+                            AccountSetupView(router: controller, setup: accountSetup, flow: flow, style: .inline,
+                                onSave: { Task { await setupNavigation.save() } },
+                                onFinishLater: { Task { await setupNavigation.saveAndFinishLater() } },
+                                onClose: {
+                                    if let onCloseRequested { onCloseRequested() }
+                                    else { Task { if await setupNavigation.requestClose() { setupNavigation.showCurrentSetup() } } }
+                                }, parentError: setupNavigation.error)
+                        }
+                    } else { ProgressView("Reading setup…") }
+                case .welcome, .resume: entryPanel(setupNavigation)
+                case .projects:
+                    VStack(alignment: .leading) {
+                        Button("Back") { setupNavigation.showCurrentSetup() }
+                        Text("Projects — browsing only until setup is ready").font(.headline).textSelection(.enabled)
+                        ProjectListView(controller: controller, editingProjectID: nil, canOpenEditor: false) { _ in }
+                    }.padding(20).frame(minWidth: 600, minHeight: 560)
+                case .everyday, .needsAttention: everyday
+                }
+            } else { everyday }
+        }
+        .task { await setupNavigation?.refreshEntry() }
+        .onChange(of: navigation.requestID) { _, request in
+            if request != nil { setupNavigation?.showOperationalGuidance() }
+        }
+    }
+    private func entryPanel(_ setup: SetupNavigation) -> some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text(setup.presentation == .resume ? "Continue unfinished setup" : "Welcome to Codex Project Router").font(.title2.bold()).textSelection(.enabled)
+            Text("Choose named accounts and the key Codex already uses. Save gets you ready to start; you decide when to Start and turn project routing On.").textSelection(.enabled)
+            if setup.presentation == .resume {
+                Button("Resume setup") { Task { await setup.resumeDraft() } }.keyboardShortcut(.defaultAction)
+                Button("Discard unfinished setup…") {
+                    let alert = NSAlert(); alert.messageText = "Discard unfinished setup?"
+                    alert.informativeText = "This removes saved progress. Your current configuration and accounts stay in place."
+                    alert.addButton(withTitle: "Keep setup"); alert.addButton(withTitle: "Discard setup")
+                    if alert.runModal() == .alertSecondButtonReturn { do { try setup.discardDraft() } catch { setup.report(error) } }
+                }
+                Button("Keep using current setup") { setup.showCurrentSetup() }.disabled(!setup.isReady)
+                Button("Cancel") { setup.showCurrentSetup() }.keyboardShortcut(.cancelAction)
+            } else {
+                Button("Create a new setup") { Task { await setup.beginNewSetup() } }.keyboardShortcut(.defaultAction)
+                Button("Choose a different save location…") { selectDestination() }.disabled(!controller.canSelectConfiguration)
+                Button("Open an existing setup…") { selectFile(node: false) }.disabled(!controller.canSelectConfiguration)
+            }
+            Button("Browse projects") { setup.browseProjects() }
+            if let error = setup.error { Text(error).textSelection(.enabled).foregroundStyle(.red) }
+            if let error = controller.error {
+                Text(error).textSelection(.enabled).foregroundStyle(.orange)
+                Button("Select Node 24 executable…") { selectFile(node: true) }.disabled(!controller.canSelectNode)
+                Text("Install Node 24, then select its executable and Refresh.").textSelection(.enabled)
+                Button("Refresh") { Task { await setup.refreshEntry() } }
+            }
+        }.padding(24).frame(minWidth: 600, minHeight: 560, alignment: .topLeading)
+    }
+    private var everyday: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
                 if let icon = NSImage(named: "CompanionIcon") {
@@ -157,9 +225,43 @@ struct ControlsDisclosureState {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
+                        if let setupNavigation {
+                            if let error = setupNavigation.error { Text(error).textSelection(.enabled).foregroundStyle(.orange) }
+                            if let notice = setupNavigation.notice { Text(notice).textSelection(.enabled) }
+                            if setupNavigation.flow != nil {
+                                HStack { Text("Unfinished setup in this session").textSelection(.enabled); Button("Resume setup") { setupNavigation.showGuide() } }
+                            } else if setupNavigation.draft != nil {
+                                HStack { Text("Unfinished setup saved").textSelection(.enabled); Button("Resume setup") { Task { await setupNavigation.resumeDraft() } } }
+                            }
+                            if !setupNavigation.isReady {
+                                HStack {
+                                    Button("Create a new setup") { Task { await setupNavigation.beginNewSetup() } }
+                                    Button("Choose a different save location…") { selectDestination() }.disabled(!controller.canSelectConfiguration)
+                                    Button("Open an existing setup…") { selectFile(node: false) }.disabled(!controller.canSelectConfiguration)
+                                }
+                            }
+                        }
+                        if let accountSetup, accountSetup.state == .uncertain || accountSetup.state == .recoveryRequired {
+                            GroupBox("Account setup recovery") {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Text("Do not create another key or retry Save. Preserve the receipt and activation lock; check the saved outcome and resolve the lock manually only after the helper has finished.").textSelection(.enabled)
+                                    if let error = accountSetup.error { Text(error).textSelection(.enabled) }
+                                    if let receipt = accountSetup.pendingReceipt {
+                                        Text(receipt.account.displayName).font(.headline).textSelection(.enabled)
+                                        SavedKeyDetails(reference: receipt.reference)
+                                        pathRow("Saved receipt context", receipt.context.configPath)
+                                        Text("Saved phase: \(receipt.phase.rawValue)").textSelection(.enabled)
+                                    }
+                                    if accountSetup.state == .uncertain {
+                                        Button("Check operation outcome") { Task { await accountSetup.reconcile(); await setupNavigation?.refreshEntry() } }
+                                    }
+                                    if setupNavigation?.flow != nil { Button("Review setup progress") { setupNavigation?.showGuide() } }
+                                }.frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
                         routingSection
                         ProjectListView(controller: controller, editingProjectID: editingProjectID,
-                                        canOpenEditor: accountSheet == nil, pendingRoutingMode: pendingRoutingMode) { project in
+                                        canOpenEditor: setupNavigation?.flow == nil, pendingRoutingMode: pendingRoutingMode) { project in
                             editingProjectID = project.id
                             assignmentProject = project
                         }
@@ -183,9 +285,6 @@ struct ControlsDisclosureState {
             }
         }
         .padding(20).frame(minWidth: 720, minHeight: 640)
-        .sheet(item: $accountSheet) { intent in
-            if let accountSetup { AccountSetupSheet(controller: controller, setup: accountSetup, intent: intent) }
-        }
         .sheet(isPresented: Binding(get: { assignmentProject != nil }, set: { if !$0 { assignmentProject = nil } }),
                onDismiss: { editingProjectID = nil }) {
             if let project = assignmentProject { ProjectAssignmentView(controller: controller, project: project) }
@@ -206,11 +305,17 @@ struct ControlsDisclosureState {
                     if pendingRoutingMode != nil { ProgressView().controlSize(.small) }
                     Text(display.routingState).textSelection(.enabled).font(.headline)
                 }
-                if let title = display.routingActionTitle {
+                HStack {
+                    Text("Router: \(controller.ownedRouter == nil ? "Stopped" : "Running")").font(.headline).textSelection(.enabled)
+                    if controller.ownedRouter == nil { Button("Start router (routing Off)") { Task { await controller.start() } }.disabled(!controller.canStart) }
+                    else { Button("Stop owned router") { Task { await controller.stop() } }.disabled(!controller.canStop)
+                        .overlay { guidanceOutline(for: .stopRouter) }.id(QuitGuidance.Destination.stopRouter)
+                    }
+                }
+                guidanceText(for: .stopRouter)
+                if controller.ownedRouter != nil, let title = display.routingActionTitle {
                     Button(title) {
-                        if controller.ownedRouter == nil {
-                            Task { await controller.start() }
-                        } else if case .known(let mode) = controller.projectRoutingStatus {
+                        if case .known(let mode) = controller.projectRoutingStatus {
                             let target: ProjectRoutingMode = mode == .on ? .off : .on
                             pendingRoutingMode = target
                             Task {
@@ -228,14 +333,11 @@ struct ControlsDisclosureState {
                 if accountSetup != nil {
                     HStack {
                         if controller.inspection?.configuration.mode == "accounts" {
-                            Button("Choose default…") { accountSheet = .setDefault }
-                            Button("Add account…") { accountSheet = .add }
+                            Button("Choose default…") { Task { await setupNavigation?.beginAccountSetup(.setDefault) } }
+                            Button("Add account…") { Task { await setupNavigation?.beginAccountSetup(.add) } }
                         } else if controller.selectedConfiguration != nil, controller.inspection?.configuration.state != "missing" {
-                            Button("Preview import…") { accountSheet = .importConfiguration }
-                        } else {
-                            Button("Create private configuration…") { selectDestination() }.disabled(!controller.canSelectConfiguration)
+                            Button("Preview import…") { Task { await setupNavigation?.beginAccountSetup(.importConfiguration) } }
                         }
-                        Button("Select existing / import…") { selectFile(node: false, importAfterSelection: true) }.disabled(!controller.canSelectConfiguration)
                     }
                     if let guidance = display.accountSetupGuidance { Text(guidance).textSelection(.enabled).foregroundStyle(.orange) }
                     if controller.inspection?.configuration.mode == "accounts" {
@@ -282,7 +384,7 @@ struct ControlsDisclosureState {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(display.configuration).textSelection(.enabled).font(.headline)
                     pathRow("Configuration", controller.selectedConfiguration?.path ?? "No configuration selected")
-                    Button("Select existing configuration…") { selectFile(node: false) }.disabled(!controller.canSelectConfiguration)
+                    Button("Open another setup…") { selectFile(node: false) }.disabled(!controller.canSelectConfiguration)
                     pathRow("Node runtime", controller.selectedNode?.path ?? "Automatic installed Node 24 discovery")
                     Button("Select Node 24 executable…") { selectFile(node: true) }.disabled(!controller.canSelectNode)
                     Text("Configuration stays in place outside Git and the app. Selection never starts or activates the router.").textSelection(.enabled).font(.caption).foregroundStyle(.secondary)
@@ -312,19 +414,12 @@ struct ControlsDisclosureState {
             .overlay { guidanceOutline(for: .status) }
             .id(QuitGuidance.Destination.status)
             VStack(alignment: .leading, spacing: 8) {
-                if !controller.canStart {
-                    Button("Start router (routing Off)") { Task { await controller.start() } }.disabled(!controller.canStart)
-                }
                 Button("Activate for provider…") { showActivationNotice = true }.disabled(!controller.canActivate)
                 Button("Restore direct") { Task { await controller.restoreDirect() } }.disabled(!controller.canRestoreDirect)
                     .overlay { guidanceOutline(for: .restoreDirect) }
                     .id(QuitGuidance.Destination.restoreDirect)
-                Button("Stop owned router") { Task { await controller.stop() } }.disabled(!controller.canStop)
-                    .overlay { guidanceOutline(for: .stopRouter) }
-                    .id(QuitGuidance.Destination.stopRouter)
             }
             guidanceText(for: .restoreDirect)
-            guidanceText(for: .stopRouter)
             GroupBox {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("After provider changes, restart Codex yourself and send a model request. Only confirm after a working response. Readiness does not prove desktop-loaded settings, gateway acceptance, billing, or complete streaming.").textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
@@ -411,8 +506,10 @@ struct ControlsDisclosureState {
         GridRow { Text(label).textSelection(.enabled).foregroundStyle(.secondary); Text(value).textSelection(.enabled) }
     }
     private func selectDestination() {
+        if setupNavigation?.draft != nil || setupNavigation?.flow != nil { setupNavigation?.showDraftConflict(); return }
+        let request = setupNavigation?.requestGeneration
         let panel = NSSavePanel()
-        panel.title = "Choose a new private router configuration destination"
+        panel.title = "Choose where to save the new setup"
         panel.nameFieldStringValue = "config.json"
         panel.allowedContentTypes = [.json]
         panel.canCreateDirectories = true
@@ -425,57 +522,26 @@ struct ControlsDisclosureState {
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
             Task { @MainActor in
-                await controller.selectConfiguration(url)
-                if controller.selectedConfiguration == url.resolvingSymlinksInPath() { accountSheet = .add }
+                guard setupNavigation?.requestGeneration == request else { return }
+                await setupNavigation?.beginNewSetup(at: url.resolvingSymlinksInPath())
             }
         }
     }
     private func selectFile(node: Bool, importAfterSelection: Bool = false) {
+        if !node, setupNavigation?.draft != nil || setupNavigation?.flow != nil { setupNavigation?.showDraftConflict(); return }
+        let request = setupNavigation?.requestGeneration
         let panel = NSOpenPanel()
         panel.canChooseFiles = true; panel.canChooseDirectories = false; panel.allowsMultipleSelection = false
-        panel.title = node ? "Select an installed Node 24 executable" : "Select existing private router configuration"
+        panel.title = node ? "Select an installed Node 24 executable" : "Open an existing setup"
         if !node { panel.allowedContentTypes = [.json]; panel.allowsOtherFileTypes = true }
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
             Task { @MainActor in
-                if node { await controller.selectNode(url) }
-                else {
-                    await controller.selectConfiguration(url)
-                    if importAfterSelection, controller.selectedConfiguration == url.resolvingSymlinksInPath() {
-                        accountSheet = controller.inspection?.configuration.mode == "accounts" ? .setDefault : .importConfiguration
-                    }
-                }
+                guard setupNavigation?.requestGeneration == request else { return }
+                if node { await controller.selectNode(url); await setupNavigation?.refreshEntry() }
+                else if let setupNavigation, let request { await setupNavigation.openExistingConfiguration(url, request: request) }
+                else { await controller.selectConfiguration(url) }
             }
-        }
-    }
-}
-
-// The main-window lifecycle will supply its retained flow and draft callbacks.
-@MainActor private struct AccountSetupSheet: View {
-    let controller: RouterController
-    let setup: AccountSetupController
-    let intent: AccountSetupIntent
-    @Environment(\.dismiss) private var dismiss
-    @State private var flow: AccountSetupFlow?
-    @State private var preparationError: String?
-    var body: some View {
-        Group {
-            if let flow {
-                AccountSetupView(router: controller, setup: setup, flow: flow, style: .sheet,
-                    onSave: {
-                        do {
-                            let submission = try flow.form.prepareSave(entry: &flow.secret)
-                            Task { await setup.save(submission.change, creatingCredentialFor: submission.accountID, secret: submission.secret) }
-                        } catch { flow.clearSecret(); preparationError = "The API key could not be prepared. Return to the API key step and enter it again." }
-                    }, onFinishLater: { dismiss() }, onClose: { dismiss() })
-            } else { ProgressView("Reading account settings…").padding(30) }
-        }
-        .alert("Setup could not be saved", isPresented: Binding(get: { preparationError != nil }, set: { if !$0 { preparationError = nil } })) {
-            Button("OK") { preparationError = nil }
-        } message: { Text(preparationError ?? "") }
-        .task {
-            await setup.refresh()
-            if let preview = setup.preview { flow = AccountSetupFlow(preview: preview, intent: intent) }
         }
     }
 }

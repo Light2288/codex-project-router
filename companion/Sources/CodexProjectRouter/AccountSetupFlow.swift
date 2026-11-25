@@ -228,7 +228,8 @@ enum AccountSetupStep: Equatable {
         draft.accounts = form.defaultAccounts.map { account in
             let method = keyMethods[account.id] ?? (account.credential == nil ? nil : .savedItem)
             return .init(id: account.id, displayName: account.displayName, upstreamBaseURL: account.upstreamBaseUrl,
-                         keyMethod: method, savedKeyReference: method == .newKey ? nil : account.credential)
+                         keyMethod: method, savedKeyReference: method == .newKey ? nil : account.credential,
+                         newKeychainPath: method == .newKey ? account.credential?.keychainPath : nil)
         }
         if form.intent == .add { draft.pendingAccountID = form.accounts.first?.id }
         draft.originalKeyReference = form.incomingSelection
@@ -288,6 +289,9 @@ enum AccountSetupStep: Equatable {
         if sameIdentity, draft.defaultConfirmed, let id = draft.defaultAccountID,
            restored.defaultAccounts.contains(where: { $0.id == id }), !methods.values.contains(.newKey) {
             restored.defaultSelection = id
+        }
+        for account in draft.accounts where methods[account.id] == .newKey {
+            if let path = account.newKeychainPath { try restored.useNewCredential(for: account.id, keychainPath: path) }
         }
         keyMethods = methods
         form = restored

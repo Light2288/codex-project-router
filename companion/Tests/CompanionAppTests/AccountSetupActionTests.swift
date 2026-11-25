@@ -21,7 +21,7 @@ import UniformTypeIdentifiers
             }
             await host.settle()
             let instructions = "Choose a new file in a private directory outside Git. The setup preview uses the compatible direct provider; this does not start routing or create the configuration."
-            try host.press(title: "Create private configuration…", in: host.window)
+            try host.press(title: "Choose a different save location…", in: host.window)
             for _ in 0..<30 where !NSApp.windows.contains(where: { $0 is NSSavePanel && $0.isVisible }) { await host.settle() }
             let panel = try XCTUnwrap(NSApp.windows.compactMap { $0 as? NSSavePanel }.first { $0.isVisible })
             let destination = URL(fileURLWithPath: backend.preview.context.configPath).deletingLastPathComponent().appendingPathComponent("selected-config.json")
@@ -54,18 +54,20 @@ import UniformTypeIdentifiers
             backend.snapshot.configuration = .init(state: "missing")
             backend.snapshot.context = nil
             await router.refresh()
-            let host = NativeProjectHost(ControlsView(controller: router, navigation: QuitGuidanceNavigation(), accountSetup: setup))
+            let progress = SetupNavigation(router: router, setup: setup, workspace: SetupWorkspaceStore(root: router.setupWorkspaceRoot))
+            let original = router.selectedConfiguration
+            let host = NativeProjectHost(ControlsView(controller: router, navigation: QuitGuidanceNavigation(), accountSetup: setup, setupNavigation: progress))
             defer {
                 for panel in NSApp.windows.compactMap({ $0 as? NSSavePanel }) where panel.isVisible { panel.cancel(nil) }
                 host.close()
             }
             await host.settle()
-            try host.press(title: "Create private configuration…", in: host.window)
+            try host.press(title: "Choose a different save location…", in: host.window)
             for _ in 0..<30 where !NSApp.windows.contains(where: { $0 is NSSavePanel && $0.isVisible }) { await host.settle() }
             let panel = try XCTUnwrap(NSApp.windows.compactMap { $0 as? NSSavePanel }.first { $0.isVisible })
             for _ in 0..<30 where panel.url == nil { await host.settle() }
             let directory = try XCTUnwrap(panel.url).deletingLastPathComponent()
-            // Save only chooses a nonexistent destination; the synthetic backend never writes it.
+            // Native Save chooses the pending location; final guide Save owns active selection.
             let destination = directory.appendingPathComponent("selection-check-\(UUID().uuidString).json")
             XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
             backend.preview.context = .init(configPath: destination.path, codexHome: backend.preview.context.codexHome,
@@ -74,8 +76,10 @@ import UniformTypeIdentifiers
             backend.preview.defaultAccountId = nil
             backend.preview.incomingCredential = nil
             try await host.confirmDestination(destination)
-            for _ in 0..<30 where router.selectedConfiguration != destination { await host.settle() }
-            XCTAssertEqual(router.selectedConfiguration, destination)
+            for _ in 0..<30 where progress.destination != destination { await host.settle() }
+            XCTAssertEqual(progress.destination, destination)
+            XCTAssertEqual(router.selectedConfiguration, original)
+            XCTAssertNotNil(progress.flow)
             XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
             XCTAssertEqual(backend.commits, 0)
             XCTAssertEqual(backend.activations, 0)
@@ -554,7 +558,7 @@ import UniformTypeIdentifiers
     init(root: URL) {
         let context = ActivationContext(configPath: root.appendingPathComponent("config.json").path, codexHome: root.appendingPathComponent("codex").path, providerId: "synthetic", listenPort: 43123)
         let account = SetupPreview.Account(id: "11111111-1111-4111-8111-111111111111", displayName: "Personal", upstreamBaseUrl: "https://personal.example/api", credential: .init(keychainPath: "/synthetic/items.keychain-db", service: "Personal", account: "Personal"), sourceAlias: nil)
-        preview = .init(context: context, configurationRevision: "initial-synthetic-revision", setupState: "ready", sourceKind: "accounts", accounts: [account], routeAccounts: ["saved": account.id, "legacy": nil], incomingCredential: .init(keychainPath: "/synthetic/items.keychain-db", service: "Incoming", account: "Desktop"), defaultAccountId: account.id, incomingHint: nil, originalDirect: account)
+        preview = .init(context: context, configurationRevision: String(repeating: "a", count: 64), setupState: "ready", sourceKind: "accounts", accounts: [account], routeAccounts: ["saved": account.id, "legacy": nil], incomingCredential: .init(keychainPath: "/synthetic/items.keychain-db", service: "Incoming", account: "Desktop"), defaultAccountId: account.id, incomingHint: nil, originalDirect: account)
         snapshot = .init(configuration: .init(state: "valid", path: context.configPath, mode: "accounts", setupState: "ready", defaultAccount: .init(id: account.id, displayName: account.displayName)), context: context, revision: "operational-revision", provider: .init(state: "direct", recoveryRequired: false, proxyReady: false, recordPhase: "none"), catalog: .init(state: "ready", entries: [.init(id: "saved-id", name: "Saved", routeAlias: "saved", routeState: "mapped"), .init(id: "missing-id", name: "", routeAlias: "legacy", routeState: "catalog_missing")]))
     }
     func inspect(configPath: URL?, browseHome: URL) async throws -> Inspection { snapshot }
@@ -571,7 +575,7 @@ import UniformTypeIdentifiers
             preview.defaultAccountId = id; if let incoming { preview.incomingCredential = incoming }
         default: throw CompanionError.protocolFailure
         }
-        preview.configurationRevision = "saved-synthetic-revision"; preview.setupState = preview.defaultAccountId == nil ? "required" : "ready"
+        preview.configurationRevision = String(repeating: "c", count: 64); preview.setupState = preview.defaultAccountId == nil ? "required" : "ready"
         snapshot.configuration.setupState = preview.setupState
         snapshot.configuration.defaultAccount = preview.accounts.first(where: { $0.id == preview.defaultAccountId }).map { .init(id: $0.id, displayName: $0.displayName) }
         return .init(context: context, operationId: operationID, setupState: preview.setupState, configurationRevision: preview.configurationRevision, checkpointPath: nil, changed: true)
