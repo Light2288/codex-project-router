@@ -284,6 +284,45 @@ import Security
         XCTAssertTrue(native.added.isEmpty); XCTAssertEqual(backend.commits, 0)
         XCTAssertNotNil(setup.error)
     }
+    func testSelectionChangeDuringCandidatePreviewCannotAuthorizeDestinationSave() async throws {
+        for returnToOriginal in [false, true] {
+            let raceRoot = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Caches/setup-selection-race-\(UUID())")
+            try FileManager.default.createDirectory(at: raceRoot, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            defer { do { try FileManager.default.removeItem(at: raceRoot) } catch { XCTFail("Selection-race fixture cleanup failed: \(error)") } }
+            let initial = raceRoot.appendingPathComponent("initial.json"), candidate = raceRoot.appendingPathComponent("candidate.json"), other = raceRoot.appendingPathComponent("other.json")
+            let context = ActivationContext(configPath: initial.path, codexHome: raceRoot.appendingPathComponent("codex").path, providerId: "synthetic", listenPort: 43123)
+            let backend = SetupBackendFixture(context: context)
+            backend.snapshot.configuration = .init(state: "missing"); backend.snapshot.context = nil
+            backend.preview.context = .init(configPath: candidate.path, codexHome: context.codexHome, providerId: context.providerId, listenPort: context.listenPort)
+            backend.preview.sourceKind = "missing"; backend.preview.setupState = "required"
+            backend.preview.accounts = []; backend.preview.incomingCredential = nil; backend.preview.defaultAccountId = nil
+            let store = PrivateStore(directory: raceRoot.appendingPathComponent("companion"))
+            try store.save(.init(selectedConfigurationPath: initial.path))
+            let router = RouterController(backend: backend, store: store, browseHome: raceRoot)
+            let native = FakeKeychainSecurity()
+            native.rows = [[kSecAttrService as String: account.credential.service, kSecAttrAccount as String: account.credential.account]]
+            let setup = AccountSetupController(router: router, backend: backend, keychain: KeychainStore(security: native, companionPath: "/Synthetic.app/Companion"), browseHome: raceRoot)
+            await router.refresh(); await setup.refresh(configuration: candidate)
+            let captured = try XCTUnwrap(setup.preview), gate = SetupGate<SetupPreview>()
+            backend.previewGate = gate
+            let secret = try KeychainSecret("SYNTHETIC")
+            let saving = Task { await setup.save(.createConfiguration(account: account, incomingCredential: account.credential, defaultAccountId: account.id), creatingCredentialFor: account.id, secret: secret, configuration: candidate) }
+            await waitUntil { gate.waiting }
+            XCTAssertFalse(router.busy, "The initial candidate preview has not reserved destination preparation")
+            await router.selectConfiguration(other)
+            XCTAssertEqual(router.selectedConfiguration, other)
+            if returnToOriginal { await router.selectConfiguration(initial) }
+            let userSelection = router.selectedConfiguration
+            gate.release(captured); await saving.value
+            XCTAssertEqual(router.selectedConfiguration, userSelection)
+            XCTAssertEqual(try store.load().selectedConfigurationPath, userSelection?.path)
+            XCTAssertEqual(try SetupTransactionStore(configPath: candidate).inspectLease(), .absent)
+            XCTAssertTrue(native.added.isEmpty); XCTAssertEqual(backend.commits, 0)
+            XCTAssertEqual(setup.state, .ready); XCTAssertTrue(secret.isDiscarded)
+            XCTAssertNil(try SetupTransactionStore(configPath: candidate).load())
+            for path in [initial, candidate, other] { XCTAssertFalse(FileManager.default.fileExists(atPath: path.path)) }
+        }
+    }
     func testDefaultLocationLookupCannotReturnAfterPreviewIsDiscarded() async throws {
         let entered = expectation(description: "Default location discovery entered")
         let gate = DispatchSemaphore(value: 0), security = HeldSetupLocationSecurity()

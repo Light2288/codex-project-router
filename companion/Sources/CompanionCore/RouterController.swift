@@ -264,9 +264,19 @@ import Darwin
         if setupReserved { setupReserved = false; releaseInspectionSlot(); finish() }
     }
 
+    struct AccountSetupSelection: Equatable {
+        let configuration: URL?
+        let generation: UInt64
+    }
+    var accountSetupSelection: AccountSetupSelection { .init(configuration: selectedConfiguration, generation: generation) }
+
     /// A pending location becomes selected only at the user's final first-setup Save.
     public func prepareFirstSetupDestination(_ path: URL) async throws {
-        guard canSelectConfiguration, let setup = backend as? any AccountSetupBackend,
+        try await prepareFirstSetupDestination(path, expectedSelection: accountSetupSelection)
+    }
+    func prepareFirstSetupDestination(_ path: URL, expectedSelection: AccountSetupSelection) async throws {
+        // Reserve only the selection that authorized the caller's awaited preview, including an away-and-back change.
+        guard expectedSelection == accountSetupSelection, canSelectConfiguration, let setup = backend as? any AccountSetupBackend,
               path.isFileURL, path.path.hasPrefix("/"), path == path.resolvingSymlinksInPath(),
               begin() else { throw CompanionError.mutationBusy }
         defer { finish() }

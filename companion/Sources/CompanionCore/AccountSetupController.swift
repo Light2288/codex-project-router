@@ -115,6 +115,7 @@ import Observation
         var operationID: String?
         defer { secret?.discard(); if began { router.finishAccountSetup() } }
         do {
+            let selection = router.accountSetupSelection
             let target = configuration ?? router.selectedConfiguration
             guard target == previewConfiguration, target?.path == form.context.configPath,
                   router.selectedConfiguration == selectionAtPreview else { throw CompanionError.mutationBusy }
@@ -122,7 +123,7 @@ import Observation
                 guard form.sourceKind == "missing", case .createConfiguration = change else { throw CompanionError.mutationBusy }
                 let fresh = try await backend.previewSetup(configPath: target, browseHome: browseHome)
                 guard fresh == form else { throw CompanionError.mutationBusy }
-                try await router.prepareFirstSetupDestination(target)
+                try await router.prepareFirstSetupDestination(target, expectedSelection: selection)
                 selectionAtPreview = router.selectedConfiguration
             }
             let initial = try await router.beginAccountSetup(); began = true
