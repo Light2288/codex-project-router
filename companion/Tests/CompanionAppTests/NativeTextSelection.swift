@@ -1,5 +1,5 @@
 import AppKit
-import ApplicationServices
+@preconcurrency import ApplicationServices
 import SwiftUI
 import XCTest
 
@@ -72,11 +72,16 @@ import XCTest
             }
             try await Task.sleep(for: .milliseconds(50))
         }
-        let dialog = try XCTUnwrap(panel, "Missing native Save panel; \(lastReadError ?? "no accessibility read errors")")
+        let locked = (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool == true
+        let dialog = try XCTUnwrap(panel, "Missing native Save panel; \(lastReadError ?? "no accessibility read errors"); sessionLocked=\(locked). Native acceptance requires an unlocked session.")
         let name = try XCTUnwrap(find("saveAsNameTextField", in: dialog), lastReadError ?? "Missing filename field")
         let save = try XCTUnwrap(find("OKButton", in: dialog), lastReadError ?? "Missing Save button")
         XCTAssertEqual(AXUIElementSetAttributeValue(name, kAXValueAttribute as CFString, destination.lastPathComponent as CFString), .success)
-        XCTAssertEqual(AXUIElementPerformAction(save, kAXPressAction as CFString), .success)
+        // Leave the main thread available for the native window's completion callback.
+        let accepted = await withCheckedContinuation { continuation in
+            DispatchQueue.global().async { continuation.resume(returning: AXUIElementPerformAction(save, kAXPressAction as CFString)) }
+        }
+        XCTAssertEqual(accepted, .success)
     }
 
     func dialog(containing text: String) async throws -> NSWindow {

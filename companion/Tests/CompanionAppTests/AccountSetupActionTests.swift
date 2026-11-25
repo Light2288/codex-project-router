@@ -3,6 +3,7 @@ import AppKit
 import SwiftUI
 import Security
 import UniformTypeIdentifiers
+import Darwin
 @testable import CompanionCore
 @testable import CodexProjectRouter
 
@@ -50,12 +51,25 @@ import UniformTypeIdentifiers
     }
 
     func testNativeDestinationConfirmationInvokesExistingSelectionCallback() async throws {
-        try await withSetup { router, setup, backend in
+        try await withSetup { router, _, backend in
             backend.snapshot.configuration = .init(state: "missing")
             backend.snapshot.context = nil
             await router.refresh()
-            let progress = SetupNavigation(router: router, setup: setup, workspace: SetupWorkspaceStore(root: router.setupWorkspaceRoot))
             let original = router.selectedConfiguration
+            let fixtureDirectory = router.setupWorkspaceRoot
+            let native = AccountMetadataSecurity()
+            let setup = AccountSetupController(router: router, backend: backend,
+                keychain: KeychainStore(security: native, companionPath: "/Synthetic.app/Contents/MacOS/Companion"), browseHome: fixtureDirectory)
+            let progress = SetupNavigation(router: router, setup: setup, workspace: SetupWorkspaceStore(root: fixtureDirectory))
+            defer {
+                XCTAssertEqual(native.queries, 0); XCTAssertEqual(native.creates, 0)
+                XCTAssertEqual(native.defaultDiscoveries, 0)
+            }
+            let state = fixtureDirectory.appendingPathComponent("companion/state.json"), stateBytes = try Data(contentsOf: state)
+            let providerDirectory = URL(fileURLWithPath: backend.preview.context.codexHome)
+            try FileManager.default.createDirectory(at: providerDirectory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            let provider = providerDirectory.appendingPathComponent("config.toml"), providerBytes = Data("synthetic-provider-must-stay-unchanged".utf8)
+            try providerBytes.write(to: provider)
             let host = NativeProjectHost(ControlsView(controller: router, navigation: QuitGuidanceNavigation(), accountSetup: setup, setupNavigation: progress))
             defer {
                 for panel in NSApp.windows.compactMap({ $0 as? NSSavePanel }) where panel.isVisible { panel.cancel(nil) }
@@ -67,9 +81,25 @@ import UniformTypeIdentifiers
             let panel = try XCTUnwrap(NSApp.windows.compactMap { $0 as? NSSavePanel }.first { $0.isVisible })
             for _ in 0..<30 where panel.url == nil { await host.settle() }
             let directory = try XCTUnwrap(panel.url).deletingLastPathComponent()
+            let folderIdentity = try identity(directory.path, directory: true)
+            guard directory.standardizedFileURL.path == directory.path, folderIdentity.st_mode & 0o7777 == 0o700 else {
+                XCTFail("Native destination preflight requires a canonical private owner-only folder")
+                throw CompanionError.privateState
+            }
+            func requireAbsent(_ path: URL) throws {
+                var info = stat()
+                guard lstat(path.path, &info) == -1, errno == ENOENT else {
+                    XCTFail("Native destination preflight requires absent configuration and recovery entries")
+                    throw CompanionError.privateState
+                }
+            }
+            let recoveryPaths = ["account-setup.json", ".activation.lock"].map { directory.appendingPathComponent($0) }
+            // This exercises filename/Save in the native initial folder. Folder
+            // navigation is separate; the preview creates no file in this folder.
+            for path in recoveryPaths { try requireAbsent(path) }
             // Native Save chooses the pending location; final guide Save owns active selection.
             let destination = directory.appendingPathComponent("selection-check-\(UUID().uuidString).json")
-            XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
+            try requireAbsent(destination)
             backend.preview.context = .init(configPath: destination.path, codexHome: backend.preview.context.codexHome,
                 providerId: backend.preview.context.providerId, listenPort: backend.preview.context.listenPort)
             backend.preview.sourceKind = "missing"
@@ -77,10 +107,16 @@ import UniformTypeIdentifiers
             backend.preview.incomingCredential = nil
             try await host.confirmDestination(destination)
             for _ in 0..<30 where progress.destination != destination { await host.settle() }
-            XCTAssertEqual(progress.destination, destination)
+            XCTAssertEqual(panel.url?.resolvingSymlinksInPath(), destination, "Native Save must accept the entered filename in the independently observed initial folder")
+            XCTAssertFalse(panel.isVisible, "Native Save must finish the panel")
+            XCTAssertEqual(progress.destination, destination, progress.error ?? "No navigation error")
             XCTAssertEqual(router.selectedConfiguration, original)
             XCTAssertNotNil(progress.flow)
-            XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
+            try sameIdentity(directory.path, folderIdentity, directory: true)
+            try requireAbsent(destination)
+            for path in recoveryPaths { try requireAbsent(path) }
+            XCTAssertEqual(try Data(contentsOf: state), stateBytes)
+            XCTAssertEqual(try Data(contentsOf: provider), providerBytes)
             XCTAssertEqual(backend.commits, 0)
             XCTAssertEqual(backend.activations, 0)
             XCTAssertEqual(backend.starts, 0)
@@ -442,7 +478,7 @@ import UniformTypeIdentifiers
     }
 
     private func withSetup(_ body: (RouterController, AccountSetupController, AppAccountBackend) async throws -> Void) async throws {
-        let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("account-app-\(UUID())")
+        let root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Caches/account-app-\(UUID())")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer {
             do { try FileManager.default.removeItem(at: root) }
