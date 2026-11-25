@@ -6,6 +6,19 @@ public final class SetupWorkspaceStore {
     public struct CleanupError: Error, LocalizedError {
         public var errorDescription: String? { "The unfinished setup could not be removed safely. Check its stored state before trying cleanup again." }
     }
+    public struct PublicationUncertainError: Error, LocalizedError {
+        public enum Outcome: Equatable { case notPublished, uncertain, published }
+        public let outcome: Outcome
+        /// The fixed location to inspect; cleanup may have unlinked it before its final sync failed.
+        public let recoveryPath: URL?
+        public var errorDescription: String? {
+            switch outcome {
+            case .notPublished: return "The new draft was not published. Previous draft recovery evidence needs review before continuing."
+            case .uncertain: return "The draft may have been published. Check its stored state and recovery evidence before continuing."
+            case .published: return "The draft was saved, but recovery evidence cleanup could not be confirmed."
+            }
+        }
+    }
     private struct Evidence {
         let identity: stat
         let bytes: Data
@@ -14,15 +27,24 @@ public final class SetupWorkspaceStore {
     private enum Baseline { case unobserved, absent, present(Evidence) }
     private let root: URL
     private let maximumDraftBytes = 1024 * 1024
-    private let draftName = "setup-draft.json"
+    private let draftName = "setup-draft.json", recoveryName = ".setup-draft-recovery.json"
+    private var publicationFailure: PublicationUncertainError?
     private var baseline = Baseline.unobserved
     private var rootIdentity: stat?, companionIdentity: stat?
-    public init(root: URL) { self.root = root }
+    private let synchronizeDirectory: (Int32) -> Int32
+    private let publish: (Int32, String, String) -> Int32
+    public convenience init(root: URL) {
+        self.init(root: root, synchronizeDirectory: { fsync($0) }, publish: { dir, from, to in renameat(dir, from, dir, to) })
+    }
+    init(root: URL, synchronizeDirectory: @escaping (Int32) -> Int32, publish: @escaping (Int32, String, String) -> Int32) {
+        self.root = root; self.synchronizeDirectory = synchronizeDirectory; self.publish = publish
+    }
 
     public func loadDraft() throws -> SetupDraft? {
         let (rootFD, directoryFD) = try openCompanion()
         defer { close(directoryFD); close(rootFD) }
-        let observed = try observe(directoryFD)
+        try requireNoRecovery(directoryFD)
+        let observed = try observe(directoryFD, draftName)
         try acceptOrCompare(observed)
         var draft = observed?.draft
         // Unknown helper identity is never a durable authorization to reuse the original key.
@@ -35,33 +57,97 @@ public final class SetupWorkspaceStore {
         guard bytes.count <= maximumDraftBytes else { throw CompanionError.privateState }
         let (rootFD, directoryFD) = try openCompanion()
         defer { close(directoryFD); close(rootFD) }
-        try acceptOrCompare(observe(directoryFD))
+        try requireNoRecovery(directoryFD)
+        let previous = try observe(directoryFD, draftName)
+        try acceptOrCompare(previous)
         let temporaryName = ".setup-draft-\(UUID().uuidString).tmp"
         let fd = openat(directoryFD, temporaryName, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK, 0o600)
         guard fd >= 0 else { throw CompanionError.privateState }
-        defer { close(fd); unlinkat(directoryFD, temporaryName, 0) }
-        try checkFile(fd)
-        try writeAll(bytes, fd: fd)
-        guard fsync(fd) == 0 else { throw CompanionError.privateState }
-        // Compare with the first observed baseline, never an opportunistic last-minute reread.
-        try validateDirectories(rootFD: rootFD, companionFD: directoryFD)
-        try acceptOrCompare(observe(directoryFD))
-        guard renameat(directoryFD, temporaryName, directoryFD, draftName) == 0, fsync(directoryFD) == 0 else { throw CompanionError.privateState }
-        guard let saved = try observe(directoryFD), saved.bytes == bytes else { throw CompanionError.privateState }
-        baseline = .present(saved)
+        defer {
+            // A concurrently replaced temporary name is evidence we do not own.
+            var held = stat(), named = stat()
+            if fstat(fd, &held) == 0, fstatat(directoryFD, temporaryName, &named, AT_SYMLINK_NOFOLLOW) == 0, same(held, named) {
+                unlinkat(directoryFD, temporaryName, 0)
+            }
+            close(fd)
+        }
+        var recoveryFD: Int32 = -1
+        defer { if recoveryFD >= 0 { close(recoveryFD) } }
+        var outcome = PublicationUncertainError.Outcome.notPublished
+        do {
+            try checkFile(fd); try writeAll(bytes, fd: fd)
+            guard fsync(fd) == 0 else { throw CompanionError.privateState }
+            try validateDirectories(rootFD: rootFD, companionFD: directoryFD)
+            try acceptOrCompare(observe(directoryFD, draftName))
+            if let previous {
+                recoveryFD = openat(directoryFD, recoveryName, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK, 0o600)
+                guard recoveryFD >= 0 else {
+                    if errno == EEXIST { throw PublicationUncertainError(outcome: .notPublished, recoveryPath: recoveryURL) }
+                    throw CompanionError.privateState
+                }
+                // Keep a synced, separately linked prior draft until the new publication is verified.
+                try checkFile(recoveryFD); try writeAll(previous.bytes, fd: recoveryFD)
+                guard fsync(recoveryFD) == 0, synchronizeDirectory(directoryFD) == 0 else { throw CompanionError.privateState }
+            }
+            // Compare with the first observed baseline, never an opportunistic last-minute reread.
+            try validateDirectories(rootFD: rootFD, companionFD: directoryFD)
+            try acceptOrCompare(observe(directoryFD, draftName))
+            if recoveryFD >= 0, let previous { try verifyRecovery(directoryFD, fd: recoveryFD, bytes: previous.bytes) }
+            guard publish(directoryFD, temporaryName, draftName) == 0 else { throw CompanionError.privateState }
+            outcome = .uncertain
+            guard synchronizeDirectory(directoryFD) == 0 else { throw CompanionError.privateState }
+            try validateDirectories(rootFD: rootFD, companionFD: directoryFD)
+            try checkFile(fd)
+            var publishedIdentity = stat()
+            guard fstat(fd, &publishedIdentity) == 0, let saved = try observe(directoryFD, draftName),
+                  same(publishedIdentity, saved.identity), saved.bytes == bytes else { throw CompanionError.privateState }
+            baseline = .present(saved); outcome = .published
+            if recoveryFD >= 0, let previous {
+                try verifyRecovery(directoryFD, fd: recoveryFD, bytes: previous.bytes)
+                guard unlinkat(directoryFD, recoveryName, 0) == 0, synchronizeDirectory(directoryFD) == 0 else { throw CompanionError.privateState }
+            }
+        } catch {
+            if let error = error as? PublicationUncertainError { publicationFailure = error; throw error }
+            if recoveryFD >= 0 || outcome != .notPublished {
+                let failure = PublicationUncertainError(outcome: outcome, recoveryPath: recoveryFD >= 0 ? recoveryURL : nil)
+                publicationFailure = failure; throw failure
+            }
+            throw error
+        }
     }
     public func removeDraft(id: UUID) throws {
         do {
             let (rootFD, directoryFD) = try openCompanion()
             defer { close(directoryFD); close(rootFD) }
-            let observed = try observe(directoryFD)
+            try requireNoRecovery(directoryFD)
+            let observed = try observe(directoryFD, draftName)
             try acceptOrCompare(observed)
             guard let observed, observed.draft.id == id else { throw CompanionError.privateState }
             try validateDirectories(rootFD: rootFD, companionFD: directoryFD)
-            try acceptOrCompare(observe(directoryFD))
+            try acceptOrCompare(observe(directoryFD, draftName))
             guard unlinkat(directoryFD, draftName, 0) == 0, fsync(directoryFD) == 0 else { throw CompanionError.privateState }
             baseline = .absent
-        } catch { throw CleanupError() }
+        } catch let error as PublicationUncertainError { throw error }
+        catch { throw CleanupError() }
+    }
+    private func verifyRecovery(_ directory: Int32, fd: Int32, bytes: Data) throws {
+        try checkFile(fd)
+        var identity = stat()
+        guard fstat(fd, &identity) == 0, let retained = try observe(directory, recoveryName),
+              same(identity, retained.identity), retained.bytes == bytes else { throw CompanionError.privateState }
+    }
+    private var recoveryURL: URL { root.appendingPathComponent("companion/" + recoveryName) }
+    private func requireNoRecovery(_ directory: Int32) throws {
+        if let publicationFailure { throw publicationFailure }
+        do {
+            guard try observe(directory, recoveryName) == nil else {
+                throw PublicationUncertainError(outcome: .uncertain, recoveryPath: recoveryURL)
+            }
+        } catch {
+            // Unknown or unsafe recovery evidence is a blocker, never an import or repair candidate.
+            let failure = PublicationUncertainError(outcome: .uncertain, recoveryPath: recoveryURL)
+            publicationFailure = failure; throw failure
+        }
     }
     public func allocateConfigurationDestination() throws -> URL {
         let rootFD = try openRoot(); defer { close(rootFD) }
@@ -144,8 +230,8 @@ public final class SetupWorkspaceStore {
     }
     private func same(_ a: stat, _ b: stat) -> Bool { a.st_dev == b.st_dev && a.st_ino == b.st_ino }
     private func sameDirectory(_ a: Int32, _ b: Int32) throws -> Bool { try same(checkDirectory(a), checkDirectory(b)) }
-    private func observe(_ directory: Int32) throws -> Evidence? {
-        let fd = openat(directory, draftName, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+    private func observe(_ directory: Int32, _ name: String) throws -> Evidence? {
+        let fd = openat(directory, name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
         if fd < 0 { guard errno == ENOENT else { throw CompanionError.privateState }; return nil }
         defer { close(fd) }
         try checkFile(fd)
@@ -160,7 +246,7 @@ public final class SetupWorkspaceStore {
         }
         try checkFile(fd)
         var after = stat(), named = stat()
-        guard fstat(fd, &after) == 0, fstatat(directory, draftName, &named, AT_SYMLINK_NOFOLLOW) == 0,
+        guard fstat(fd, &after) == 0, fstatat(directory, name, &named, AT_SYMLINK_NOFOLLOW) == 0,
               same(before, after), same(after, named), before.st_size == after.st_size,
               before.st_mtimespec.tv_sec == after.st_mtimespec.tv_sec, before.st_mtimespec.tv_nsec == after.st_mtimespec.tv_nsec,
               before.st_ctimespec.tv_sec == after.st_ctimespec.tv_sec, before.st_ctimespec.tv_nsec == after.st_ctimespec.tv_nsec else { throw CompanionError.privateState }

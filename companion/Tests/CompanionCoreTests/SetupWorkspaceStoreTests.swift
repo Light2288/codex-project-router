@@ -140,5 +140,154 @@ final class SetupWorkspaceStoreTests: XCTestCase {
         let noncanonical = URL(fileURLWithPath: root.path + "/new-root/../another")
         XCTAssertThrowsError(try SetupWorkspaceStore(root: noncanonical).saveDraft(SetupDraftTests.draft()))
     }
+    private var recoveryPath: URL { root.appendingPathComponent("companion/.setup-draft-recovery.json") }
+    func testPrepublicationRenameFailurePreservesCurrentAndRecoverablePreviousDraft() throws {
+        let previous = try SetupDraftTests.draft(), originalStore = SetupWorkspaceStore(root: root)
+        try originalStore.saveDraft(previous); let originalBytes = try Data(contentsOf: path)
+        var updated = previous; updated.accounts[0].displayName = "Updated"
+        let failing = SetupWorkspaceStore(root: root, synchronizeDirectory: { fsync($0) }, publish: { _, _, _ in errno = EIO; return -1 })
+        XCTAssertEqual(try failing.loadDraft(), previous)
+        XCTAssertThrowsError(try failing.saveDraft(updated)) {
+            let error = $0 as? SetupWorkspaceStore.PublicationUncertainError
+            XCTAssertEqual(error?.outcome, .notPublished); XCTAssertEqual(error?.recoveryPath, self.recoveryPath)
+        }
+        XCTAssertEqual(try Data(contentsOf: path), originalBytes)
+        XCTAssertEqual(try Data(contentsOf: recoveryPath), originalBytes)
+        XCTAssertThrowsError(try SetupWorkspaceStore(root: root).loadDraft()) { XCTAssertTrue($0 is SetupWorkspaceStore.PublicationUncertainError) }
+    }
+    func testRecoveryPreparationSyncFailureDoesNotPublishOrLosePreviousDraft() throws {
+        let previous = try SetupDraftTests.draft(); try SetupWorkspaceStore(root: root).saveDraft(previous)
+        let originalBytes = try Data(contentsOf: path)
+        var updated = previous; updated.accounts[0].displayName = "Updated"
+        let failing = SetupWorkspaceStore(root: root, synchronizeDirectory: { _ in errno = EIO; return -1 }, publish: { dir, from, to in renameat(dir, from, dir, to) })
+        XCTAssertThrowsError(try failing.saveDraft(updated)) {
+            XCTAssertEqual(($0 as? SetupWorkspaceStore.PublicationUncertainError)?.outcome, .notPublished)
+        }
+        XCTAssertEqual(try Data(contentsOf: path), originalBytes)
+        XCTAssertEqual(try Data(contentsOf: recoveryPath), originalBytes)
+        XCTAssertEqual(try mode(recoveryPath), 0o600)
+    }
+    func testPostpublicationDirectorySyncFailureReportsUncertaintyAndPreservesPriorEvidence() throws {
+        let previous = try SetupDraftTests.draft(); try SetupWorkspaceStore(root: root).saveDraft(previous)
+        let originalBytes = try Data(contentsOf: path)
+        var updated = previous; updated.accounts[0].displayName = "Updated"
+        var published = false
+        let failing = SetupWorkspaceStore(root: root, synchronizeDirectory: { fd in
+            if published { errno = EIO; return -1 }; return fsync(fd)
+        }, publish: { dir, from, to in
+            let result = renameat(dir, from, dir, to); published = result == 0; return result
+        })
+        XCTAssertThrowsError(try failing.saveDraft(updated)) {
+            let error = $0 as? SetupWorkspaceStore.PublicationUncertainError
+            XCTAssertEqual(error?.outcome, .uncertain); XCTAssertEqual(error?.recoveryPath, self.recoveryPath)
+        }
+        XCTAssertEqual(try JSONDecoder().decode(SetupDraft.self, from: Data(contentsOf: path)), updated)
+        XCTAssertEqual(try Data(contentsOf: recoveryPath), originalBytes)
+        XCTAssertThrowsError(try failing.loadDraft()) { XCTAssertTrue($0 is SetupWorkspaceStore.PublicationUncertainError) }
+        XCTAssertThrowsError(try failing.saveDraft(previous)) { XCTAssertTrue($0 is SetupWorkspaceStore.PublicationUncertainError) }
+        XCTAssertThrowsError(try failing.removeDraft(id: previous.id)) { XCTAssertTrue($0 is SetupWorkspaceStore.PublicationUncertainError) }
+        XCTAssertThrowsError(try SetupWorkspaceStore(root: root).loadDraft()) { XCTAssertTrue($0 is SetupWorkspaceStore.PublicationUncertainError) }
+        XCTAssertEqual(try Data(contentsOf: recoveryPath), originalBytes)
+    }
+    func testPostpublicationObservationFailurePreservesPriorEvidenceWithoutRollback() throws {
+        let previous = try SetupDraftTests.draft(); try SetupWorkspaceStore(root: root).saveDraft(previous)
+        let originalBytes = try Data(contentsOf: path)
+        var updated = previous; updated.accounts[0].displayName = "Updated"
+        let failing = SetupWorkspaceStore(root: root, synchronizeDirectory: { fsync($0) }, publish: { dir, from, to in
+            let result = renameat(dir, from, dir, to)
+            if result == 0 { XCTAssertEqual(chmod(self.path.path, 0o644), 0) }; return result
+        })
+        XCTAssertThrowsError(try failing.saveDraft(updated)) { XCTAssertEqual(($0 as? SetupWorkspaceStore.PublicationUncertainError)?.outcome, .uncertain) }
+        XCTAssertEqual(try Data(contentsOf: recoveryPath), originalBytes)
+        XCTAssertEqual(try JSONDecoder().decode(SetupDraft.self, from: Data(contentsOf: path)), updated)
+        XCTAssertEqual(try mode(path), 0o644)
+        XCTAssertThrowsError(try SetupWorkspaceStore(root: root).loadDraft()) { XCTAssertTrue($0 is SetupWorkspaceStore.PublicationUncertainError) }
+    }
+    func testSameBytePostpublicationReplacementIsNotAdoptedAsBaseline() throws {
+        let previous = try SetupDraftTests.draft(); try SetupWorkspaceStore(root: root).saveDraft(previous)
+        let originalBytes = try Data(contentsOf: path), displaced = root.appendingPathComponent("displaced-published-draft")
+        var updated = previous; updated.accounts[0].displayName = "Updated"
+        let racing = SetupWorkspaceStore(root: root, synchronizeDirectory: { fsync($0) }, publish: { dir, from, to in
+            let result = renameat(dir, from, dir, to)
+            if result == 0 {
+                do {
+                    let bytes = try Data(contentsOf: self.path)
+                    try FileManager.default.moveItem(at: self.path, to: displaced)
+                    try bytes.write(to: self.path); XCTAssertEqual(chmod(self.path.path, 0o600), 0)
+                } catch { XCTFail("Disposable replacement fixture failed: \(error)") }
+            }
+            return result
+        })
+        XCTAssertThrowsError(try racing.saveDraft(updated)) { XCTAssertEqual(($0 as? SetupWorkspaceStore.PublicationUncertainError)?.outcome, .uncertain) }
+        XCTAssertEqual(try Data(contentsOf: path), try Data(contentsOf: displaced))
+        XCTAssertEqual(try Data(contentsOf: recoveryPath), originalBytes)
+        XCTAssertThrowsError(try racing.loadDraft()) { XCTAssertTrue($0 is SetupWorkspaceStore.PublicationUncertainError) }
+        XCTAssertThrowsError(try racing.removeDraft(id: previous.id)) { XCTAssertTrue($0 is SetupWorkspaceStore.PublicationUncertainError) }
+    }
+    func testLeftoverRecoveryEvidenceBlocksDraftOperationsWithoutImportOrOverwrite() throws {
+        let previous = try SetupDraftTests.draft(); try SetupWorkspaceStore(root: root).saveDraft(previous)
+        let originalBytes = try Data(contentsOf: path)
+        for bytes in [originalBytes, Data(#"{"secret":"forbidden"}"#.utf8)] {
+            try bytes.write(to: recoveryPath); XCTAssertEqual(chmod(recoveryPath.path, 0o600), 0)
+            let blocked = SetupWorkspaceStore(root: root)
+            XCTAssertThrowsError(try blocked.loadDraft()) { XCTAssertTrue($0 is SetupWorkspaceStore.PublicationUncertainError) }
+            XCTAssertThrowsError(try blocked.saveDraft(previous)) { XCTAssertTrue($0 is SetupWorkspaceStore.PublicationUncertainError) }
+            XCTAssertThrowsError(try blocked.removeDraft(id: previous.id)) { XCTAssertTrue($0 is SetupWorkspaceStore.PublicationUncertainError) }
+            XCTAssertEqual(try Data(contentsOf: path), originalBytes); XCTAssertEqual(try Data(contentsOf: recoveryPath), bytes)
+        }
+    }
+    func testSuccessfulPublicationRetainsRecoveryThroughSyncThenCleansIt() throws {
+        let previous = try SetupDraftTests.draft(); try SetupWorkspaceStore(root: root).saveDraft(previous)
+        let originalBytes = try Data(contentsOf: path)
+        var updated = previous; updated.accounts[0].displayName = "Updated"
+        var published = false, observedRecoverablePublication = false
+        let store = SetupWorkspaceStore(root: root, synchronizeDirectory: { fd in
+            if published, FileManager.default.fileExists(atPath: self.recoveryPath.path) {
+                observedRecoverablePublication = true
+                XCTAssertEqual(try? Data(contentsOf: self.recoveryPath), originalBytes)
+            }
+            return fsync(fd)
+        }, publish: { dir, from, to in
+            XCTAssertEqual(try? Data(contentsOf: self.recoveryPath), originalBytes)
+            let result = renameat(dir, from, dir, to); published = result == 0; return result
+        })
+        try store.saveDraft(updated)
+        XCTAssertTrue(observedRecoverablePublication)
+        XCTAssertEqual(try store.loadDraft(), updated)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: path.deletingLastPathComponent().path), ["setup-draft.json"])
+    }
+    func testReplacedRecoveryEvidenceBlocksPublicationAndPreservesBothPriorCopies() throws {
+        let previous = try SetupDraftTests.draft(); try SetupWorkspaceStore(root: root).saveDraft(previous)
+        let originalBytes = try Data(contentsOf: path), displaced = root.appendingPathComponent("displaced-recovery")
+        var updated = previous; updated.accounts[0].displayName = "Updated"
+        var replaced = false
+        let racing = SetupWorkspaceStore(root: root, synchronizeDirectory: { fd in
+            if !replaced, FileManager.default.fileExists(atPath: self.recoveryPath.path) {
+                do {
+                    try FileManager.default.moveItem(at: self.recoveryPath, to: displaced)
+                    try originalBytes.write(to: self.recoveryPath); XCTAssertEqual(chmod(self.recoveryPath.path, 0o600), 0)
+                    replaced = true
+                } catch { XCTFail("Disposable recovery replacement failed: \(error)") }
+            }
+            return fsync(fd)
+        }, publish: { dir, from, to in renameat(dir, from, dir, to) })
+        XCTAssertThrowsError(try racing.saveDraft(updated)) { XCTAssertEqual(($0 as? SetupWorkspaceStore.PublicationUncertainError)?.outcome, .notPublished) }
+        XCTAssertEqual(try Data(contentsOf: path), originalBytes)
+        XCTAssertEqual(try Data(contentsOf: recoveryPath), originalBytes)
+        XCTAssertEqual(try Data(contentsOf: displaced), originalBytes)
+    }
+    func testCleanupSyncFailureReportsPublishedOutcomeTruthfully() throws {
+        let previous = try SetupDraftTests.draft(); try SetupWorkspaceStore(root: root).saveDraft(previous)
+        var updated = previous; updated.accounts[0].displayName = "Updated"
+        var published = false
+        let failing = SetupWorkspaceStore(root: root, synchronizeDirectory: { fd in
+            if published, !FileManager.default.fileExists(atPath: self.recoveryPath.path) { errno = EIO; return -1 }
+            return fsync(fd)
+        }, publish: { dir, from, to in
+            let result = renameat(dir, from, dir, to); published = result == 0; return result
+        })
+        XCTAssertThrowsError(try failing.saveDraft(updated)) { XCTAssertEqual(($0 as? SetupWorkspaceStore.PublicationUncertainError)?.outcome, .published) }
+        XCTAssertEqual(try SetupWorkspaceStore(root: root).loadDraft(), updated)
+    }
     private func mode(_ url: URL) throws -> Int { (try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as! NSNumber).intValue }
 }
