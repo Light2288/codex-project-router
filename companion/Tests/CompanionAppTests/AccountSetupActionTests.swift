@@ -324,6 +324,32 @@ import UniformTypeIdentifiers
         }
     }
 
+    func testPressingSelectedPasteMethodKeepsPendingLocationDiscoveryAndReachesReview() async throws {
+        try await withGuide { host, flow, native, _, _ in
+            try self.enterDetails(host); try host.press("setup-next"); await host.settle()
+            let entered = self.expectation(description: "Held default Keychain discovery")
+            let gate = DispatchSemaphore(value: 0)
+            native.defaultGate = gate; native.defaultEntered = { entered.fulfill() }
+            try self.selectMethod("Paste an API key", host: host)
+            await self.fulfillment(of: [entered], timeout: 3); await host.settle()
+            XCTAssertTrue(host.text.contains("Choosing a supported user Keychain"))
+            try self.selectMethod("Paste an API key", host: host); await host.settle()
+            XCTAssertTrue(host.text.contains("Choosing a supported user Keychain"), "Pressing the selected method must preserve waiting feedback")
+            try self.edit(host.find("account-pasted-key"), value: "SYNTHETIC_PENDING_LOCATION", host: host)
+            _ = host.window.makeFirstResponder(host.window.contentView)
+            gate.signal(); native.defaultGate = nil; native.defaultEntered = nil
+            for _ in 0..<20 where flow.form.nativeAccountID == nil { await host.settle() }
+            let accountID = flow.form.accounts[0].id
+            XCTAssertEqual(flow.form.nativeAccountID, accountID, "The in-flight discovery must still install its generated reference")
+            XCTAssertEqual(flow.form.accounts[0].credential?.keychainPath, "/synthetic/items.keychain-db")
+            XCTAssertEqual(native.defaultDiscoveries, 1, "A repeated method choice must not launch another lookup")
+            try host.press("setup-next"); await host.settle()
+            XCTAssertEqual(flow.step, .review)
+            XCTAssertTrue(host.text.contains("New key to be saved in Keychain"))
+            XCTAssertEqual(native.creates, 0)
+        }
+    }
+
     private func enterDetails(_ host: NativeProjectHost) throws {
         try edit(host.find("setup-account-name"), value: "Work", host: host)
         try edit(host.find("setup-api-address"), value: "https://work.example/api", host: host)
@@ -405,7 +431,7 @@ import UniformTypeIdentifiers
                     } catch { XCTFail("Synthetic parent could not prepare valid submission: \(error)") }
                 }
             }, onFinishLater: { actions.pauses += 1 }, onClose: { actions.closes += 1 }))
-        defer { native.gate?.signal(); host.close() }
+        defer { native.gate?.signal(); native.defaultGate?.signal(); host.close() }
         await host.settle(); try await body(host, flow, native, backend, actions)
         XCTAssertEqual(native.creates, 0); XCTAssertEqual(backend.commits, 0)
         XCTAssertEqual(backend.starts, 0); XCTAssertEqual(backend.activations, 0)
@@ -571,8 +597,16 @@ private final class AccountMetadataSecurity: KeychainSecurity {
     var rows: [[String: Any]] = [], failure: KeychainError?, gate: DispatchSemaphore?, entered: (() -> Void)?
     var lastQuery: [String: Any]?, creates = 0, queries = 0
     var lastPath: String?, defaultFailure: KeychainError?
+    var defaultGate: DispatchSemaphore?, defaultEntered: (() -> Void)?, defaultDiscoveries = 0
     func searchListPaths() throws -> [String] { ["/synthetic/items.keychain-db"] }
-    func defaultKeychainPath() throws -> String { if let defaultFailure { throw defaultFailure }; return "/synthetic/items.keychain-db" }
+    func defaultKeychainPath() throws -> String {
+        defaultDiscoveries += 1
+        let held = defaultGate, error = defaultFailure
+        defaultEntered?()
+        if let held, held.wait(timeout: .now() + 10) != .success { throw KeychainError.nativeStatus(errSecUserCanceled) }
+        if let error { throw error }
+        return "/synthetic/items.keychain-db"
+    }
     func metadata(keychainPath: String, query: [String: Any]) throws -> [[String: Any]] {
         lastQuery = query; lastPath = keychainPath; queries += 1
         let result = rows, error = failure, held = gate

@@ -199,8 +199,10 @@ struct AccountSetupPresentation {
     }
     private func keyMethodRadio(_ title: String, method: SetupDraft.KeyMethod, id: String) -> some View {
         AccountKeyMethodRadio(title: title, selected: (flow.keyMethod(for: id) ?? .savedItem) == method) {
-            generation += 1; keyLocationBusy = false; keyLocationError = nil; localError = nil
+            let previous = flow.keyMethod(for: id)
             flow.selectKeyMethod(method, for: id)
+            guard flow.keyMethod(for: id) != previous else { return }
+            generation += 1; keyLocationBusy = false; keyLocationError = nil; localError = nil
         }.frame(height: 20)
     }
     private func savedAccountKey(_ current: SetupPreview.Account) -> some View {
