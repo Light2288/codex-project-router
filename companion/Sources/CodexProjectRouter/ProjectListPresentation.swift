@@ -88,11 +88,18 @@ struct ProjectListSection: Identifiable, Equatable {
 
 enum ProjectListEmptyState: Equatable {
     case emptyCatalog, noResults, unavailable
+    var detail: String {
+        switch self {
+        case .emptyCatalog: return "Create a project in Codex, then refresh this list."
+        case .noResults: return "Try another project or connection name, or clear the search."
+        case .unavailable: return "The project list could not be read. Refresh to check again; your saved assignments remain unchanged."
+        }
+    }
     var text: String {
         switch self {
-        case .emptyCatalog: return "No local projects in this catalog."
+        case .emptyCatalog: return "No local Codex projects found yet."
         case .noResults: return "No matching projects."
-        case .unavailable: return "Catalog unavailable. Refresh to retry."
+        case .unavailable: return "Project list unavailable. Refresh to check again."
         }
     }
 }
@@ -182,8 +189,8 @@ struct ProjectListPresentation {
             let subtitle: String?
             switch kind {
             case .attention: title = "Needs attention"; subtitle = nil
-            case .custom: title = "Custom account"; subtitle = "Accounts selected for individual projects."
-            case .default: title = "Default account"; subtitle = savedDefault.map { "Saved default: \($0.displayName)" } ?? "No default designated"
+            case .custom: title = "Assigned connections"; subtitle = "Connections chosen for individual projects."
+            case .default: title = "Default connection"; subtitle = savedDefault.map { "Saved default: \($0.displayName)" } ?? "No default connection chosen"
             case .noActive: title = "No active chats (\(all.count))"; subtitle = "Projects with no chats or only archived chats."
             }
             return ProjectListSection(kind: kind, title: title, subtitle: subtitle,
@@ -283,19 +290,19 @@ struct ProjectListPresentation {
         switch savedPolicy {
         case .inherited:
             accountText = "Uses default"
-            details.append("Saved: Uses default — \(savedDefault?.displayName ?? "No default designated")")
-            if savedDefault == nil { issues.append(.init(kind: .targetMissing, text: "No default account designated.")) }
+            details.append("Saved: Uses default — \(savedDefault?.displayName ?? "No default connection chosen")")
+            if savedDefault == nil { issues.append(.init(kind: .targetMissing, text: "No default connection designated.")) }
         case .custom:
-            accountText = entry.account?.displayName ?? "Missing account target"
+            accountText = entry.account?.displayName ?? "Saved connection is missing"
             details.append("Saved: \(accountText)")
             if entry.account == nil {
-                issues.append(.init(kind: .targetMissing, text: "Missing account target. Choose an existing account or Use default."))
+                issues.append(.init(kind: .targetMissing, text: "Saved connection is missing. Choose a saved connection or Use default."))
             }
         case .unknown:
             accountText = "Assignment unconfirmed"
             issues.append(.init(kind: .policyUnknown, text: "Saved assignment policy is unavailable. Refresh to inspect it."))
             if entry.assignmentKind == "target_missing" {
-                issues.append(.init(kind: .targetMissing, text: "Missing account target. Choose an existing account or Use default."))
+                issues.append(.init(kind: .targetMissing, text: "Saved connection is missing. Choose a saved connection or Use default."))
             }
         }
         if entry.assignmentKind == "legacy_inherited" { details.append("Inherited label retained") }
@@ -323,7 +330,7 @@ struct ProjectListPresentation {
             if runningStatus == .different && !defaultDifference {
                 issues.append(.init(kind: .runtimeDifference, text: "Saved and running assignments differ."))
             }
-            let runningText = runningPolicy == .inherited ? "Uses default — \(summary.account?.displayName ?? running.defaultAccount.displayName)" : summary.account?.displayName ?? "Missing account target"
+            let runningText = runningPolicy == .inherited ? "Uses default — \(summary.account?.displayName ?? running.defaultAccount.displayName)" : summary.account?.displayName ?? "Saved connection is missing"
             details.append("Running: \(runningText)")
             if let alias = summary.routeAlias { details.append("Running route alias: \(alias)") }
         } else if runtimeState == .notRunning { runningStatus = .notRunning }
@@ -346,7 +353,7 @@ struct ProjectListPresentation {
 
     private func flatAccountText(_ entry: Inspection.Entry) -> String {
         if entry.routeAlias != nil {
-            if inspection?.configuration.mode == "legacy" { return "Global credential; saved label retained" }
+            if inspection?.configuration.mode == "legacy" { return "Original connection; saved project label" }
             if inspection?.configuration.mode == "credential", pendingRoutingMode == nil {
                 switch routingStatus {
                 case .known(.on): return "Override saved (running assignment unconfirmed)"

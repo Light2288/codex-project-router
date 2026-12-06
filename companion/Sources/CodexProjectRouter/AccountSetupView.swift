@@ -225,7 +225,7 @@ struct AccountSetupPresentation {
         }
     }
     private func keyMethodRadio(_ title: String, method: SetupDraft.KeyMethod, id: String) -> some View {
-        AccountKeyMethodRadio(title: title, selected: (flow.keyMethod(for: id) ?? .savedItem) == method) {
+        CompanionRadioChoice(title: title, selected: (flow.keyMethod(for: id) ?? .savedItem) == method) {
             let previous = flow.keyMethod(for: id)
             flow.selectKeyMethod(method, for: id)
             guard flow.keyMethod(for: id) != previous else { return }
@@ -450,27 +450,5 @@ struct AccountSetupPresentation {
         if error is AccountValidationError { return "Use the full HTTPS API address from your service, such as https://api.example.com/v1. Leave out usernames, passwords and any text after ? or #." }
         if let error = error as? KeychainError { return error.localizedDescription }
         return "Setup could not continue. Review your choices and the saved recovery information."
-    }
-}
-
-/// Native radio buttons keep both methods together above the active fields.
-private struct AccountKeyMethodRadio: NSViewRepresentable {
-    let title: String
-    let selected: Bool
-    let onChoose: () -> Void
-    func makeCoordinator() -> Coordinator { Coordinator(onChoose: onChoose) }
-    func makeNSView(context: Context) -> NSButton {
-        let button = NSButton(radioButtonWithTitle: title, target: context.coordinator, action: #selector(Coordinator.choose))
-        button.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        return button
-    }
-    func updateNSView(_ button: NSButton, context: Context) {
-        button.title = title; button.state = selected ? .on : .off
-        context.coordinator.onChoose = onChoose
-    }
-    final class Coordinator: NSObject {
-        var onChoose: () -> Void
-        init(onChoose: @escaping () -> Void) { self.onChoose = onChoose }
-        @objc func choose() { onChoose() }
     }
 }

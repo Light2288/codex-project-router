@@ -85,7 +85,7 @@ import ApplicationServices
             defer { host.close() }
             await host.settle()
             let search = try XCTUnwrap(host.find("project-search"))
-            XCTAssertEqual(search.accessibilityLabel(), "Search projects or accounts")
+            XCTAssertEqual(search.accessibilityLabel(), "Search projects or connections")
             try host.search("Archived")
             await host.settle()
             XCTAssertNotNil(host.find("project-edit-\(Self.id(1))"))
@@ -129,11 +129,9 @@ import ApplicationServices
         try await withProjectListFixture { controller, backend in
             backend.snapshot.catalog.entries = (1...200).map { Self.entry($0, $0 == 1 ? "A synthetic project with a very long name — アーカイブ研究 🧭 " + String(repeating: "wrapping text ", count: 9) : "Synthetic project \(String(format: "%03d", $0))") }
             await controller.refresh()
-            let host = NativeProjectHost(ScrollView {
-                ProjectListFixtureView(controller: controller, editingProjectID: nil, canOpenEditor: true) { _ in }.padding(20)
-            })
+            let host = NativeProjectHost(ControlsView(controller: controller, navigation: QuitGuidanceNavigation()))
             defer { host.close() }
-            await host.settle()
+            await host.settle(); try host.press("companion-projects"); await host.settle()
             XCTAssertTrue(host.text.contains("200"))
             let edit = try XCTUnwrap(host.find("project-edit-\(Self.id(1))"))
             let details = try XCTUnwrap(host.find("project-details-\(Self.id(1))"))
@@ -152,23 +150,23 @@ import ApplicationServices
     }
 
     // Shared discrepancy notices cannot be hidden by search or repeated once per inherited row.
-    func testRuntimeDefaultDiscrepanciesRemainVisibleWithNoSearchMatches() async throws {
+    func testSameDisplayNameDifferentDefaultIDRemainsDivergent() async throws {
         try await withProjectListFixture { controller, backend in
             backend.snapshot.catalog.entries = [Self.entry(1, "Synthetic active"), Self.entry(2, "Synthetic custom", kind: "override", account: backend.work)]
             await controller.start()
-            backend.snapshot.configuration.defaultAccount = backend.work
+            backend.snapshot.configuration.defaultAccount = .init(id: backend.work.id, displayName: backend.personal.displayName)
             await controller.refresh()
             let host = NativeProjectHost(ScrollView {
                 ProjectListFixtureView(controller: controller, editingProjectID: nil, canOpenEditor: true) { _ in }.padding(20)
             })
             defer { host.close() }
             await host.settle()
-            XCTAssertTrue(host.text.contains("Saved and running default accounts differ."))
+            XCTAssertTrue(host.text.contains("Saved and running default connections differ."))
             XCTAssertTrue(host.text.contains("Running default:"))
             XCTAssertTrue(host.text.contains("Saved and running assignments differ."))
             try host.snapshot("runtime-default-discrepancies")
             try host.search("no synthetic match"); await host.settle()
-            XCTAssertTrue(host.text.contains("Saved and running default accounts differ."))
+            XCTAssertTrue(host.text.contains("Saved and running default connections differ."))
             XCTAssertTrue(host.text.contains("Running default:"))
             XCTAssertTrue(host.text.contains("Off suspends project overrides"))
             XCTAssertTrue(host.text.contains("No matching projects."))
@@ -192,7 +190,7 @@ import ApplicationServices
             defer { host.close() }
             await host.settle()
             XCTAssertTrue(host.text.contains("Needs attention"))
-            XCTAssertTrue(host.text.contains("Custom account"))
+            XCTAssertTrue(host.text.contains("Assigned connections"))
             XCTAssertFalse(host.text.contains("No active chats ("))
             let statuses = host.elements().filter { $0.accessibilityValue() as? String == "Chat status unknown" }
             // Selectable SwiftUI text exposes a native view and a text node at the same rendered frame.

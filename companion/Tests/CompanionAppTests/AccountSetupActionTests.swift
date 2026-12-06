@@ -9,6 +9,7 @@ import Darwin
 
 @MainActor final class AccountSetupActionTests: XCTestCase {
     func testDestinationInstructionsCopyWithoutChangingFileDialogActions() async throws {
+        try requireUnlockedNativeSession()
         try await withSetup { router, setup, backend in
             backend.snapshot.configuration = .init(state: "missing")
             backend.snapshot.context = nil
@@ -51,6 +52,7 @@ import Darwin
     }
 
     func testNativeDestinationConfirmationInvokesExistingSelectionCallback() async throws {
+        try requireUnlockedNativeSession()
         try await withSetup { router, _, backend in
             backend.snapshot.configuration = .init(state: "missing")
             backend.snapshot.context = nil

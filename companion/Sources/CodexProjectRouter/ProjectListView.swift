@@ -21,11 +21,18 @@ import CompanionCore
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Projects").textSelection(.enabled).font(.headline)
+            CompanionTaskHeader(title: "Projects", detail: presentation.usesAccountSections && controller.inspection?.configuration.setupState == "ready" && canOpenEditor
+                ? "Choose which connection each project uses. Projects without another choice use the default connection."
+                : "Browse the projects found in Codex. Complete connection setup before changing their assignments here.")
+            if presentation.usesAccountSections, controller.inspection?.configuration.setupState == "ready",
+               let entries = controller.inspection?.catalog.entries, !entries.isEmpty,
+               !entries.contains(where: { canOpenEditor && controller.canEditAssignment($0) }) {
+                CompanionNotice(title: "Assignment changes are unavailable", detail: "Review the current operation or recovery steps in Overview, or finish the current setup task. You can keep browsing your saved assignments.")
+            }
             HStack {
-                TextField("Search projects or accounts", text: $state.query)
+                TextField("Search projects or connections", text: $state.query)
                     .textFieldStyle(.roundedBorder)
-                    .accessibilityLabel("Search projects or accounts")
+                    .accessibilityLabel("Search projects or connections")
                     .accessibilityIdentifier("project-search")
                 if !state.query.isEmpty {
                     Button("Clear search") { state.clearSearch() }
@@ -35,16 +42,16 @@ import CompanionCore
             ForEach(presentation.notices, id: \.kind) { notice in
                 let explanatory = notice.kind == .notRunning || notice.kind == .routingOff
                 Text(notice.kind == .defaultDifference
-                     ? "Saved and running default accounts differ. \(notice.text)" : notice.text).textSelection(.enabled)
-                    .font(.callout).foregroundStyle(explanatory ? Color.secondary : Color.orange)
+                     ? "Saved and running default connections differ. \(notice.text)" : notice.text).textSelection(.enabled)
+                    .font(.callout).foregroundStyle(explanatory ? Color.secondary : Color.primary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let hidden = presentation.hiddenAttentionText(state: state) {
-                Text(hidden).textSelection(.enabled).font(.callout).foregroundStyle(.orange)
+                Text(hidden).textSelection(.enabled).font(.callout).foregroundStyle(.primary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let empty = presentation.emptyState(state: state) {
-                Text(empty.text).textSelection(.enabled).foregroundStyle(.secondary)
+                CompanionNotice(title: empty.text, detail: empty.detail)
             }
             if presentation.usesAccountSections {
                 ForEach(presentation.sections(state: state)) { section in
@@ -93,7 +100,7 @@ import CompanionCore
                     .fixedSize(horizontal: false, vertical: true)
             }
             ForEach(section.notices, id: \.kind) { notice in
-                Text(notice.text).textSelection(.enabled).font(.callout).foregroundStyle(.orange)
+                Text(notice.text).textSelection(.enabled).font(.callout).foregroundStyle(.primary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             // Previews already include the editing exception and never add to section counts.
@@ -135,10 +142,10 @@ import CompanionCore
                 .frame(maxWidth: .infinity, alignment: .leading)
                 HStack(spacing: 10) {
                     if showsEdit {
-                        Button("Edit…", action: onEdit)
+                        Button("Choose connection…", action: onEdit)
                             .disabled(!canEdit)
                             .focusable()
-                            .accessibilityLabel("Edit assignment for \(name)")
+                            .accessibilityLabel("Choose connection for \(name)")
                             .accessibilityIdentifier("project-edit-\(row.id)")
                     }
                     Button { isDisclosed.toggle() } label: {
@@ -152,7 +159,7 @@ import CompanionCore
                 .controlSize(.small).fixedSize()
             }
             ForEach(row.issues, id: \.kind) { issue in
-                Text(issue.text).textSelection(.enabled).font(.callout).foregroundStyle(.orange)
+                Text(issue.text).textSelection(.enabled).font(.callout).foregroundStyle(.primary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let status = row.chatStatusText {
@@ -172,9 +179,9 @@ import CompanionCore
                 .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
             }
-            Divider()
         }
-        .padding(.vertical, 3)
+        .padding(12)
+        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

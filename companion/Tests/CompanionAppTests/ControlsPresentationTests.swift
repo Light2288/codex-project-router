@@ -179,7 +179,7 @@ import CompanionCore
                     try host.press("project-details-global")
                     try host.press("project-details-override")
                 }
-                let unknownOverride = mode == "legacy" ? "Global credential; saved label retained" : "Override saved (routing unconfirmed)"
+                let unknownOverride = mode == "legacy" ? "Original connection; saved project label" : "Override saved (routing unconfirmed)"
                 try await check(global: "Global (inheritance policy; routing unconfirmed)", override: unknownOverride, routing: "Router not running")
                 if mode == nil { XCTAssertFalse(controller.canStart) }
                 backend.snapshot.configuration.state = "valid"
@@ -424,7 +424,7 @@ import CompanionCore
             try host.search("retained"); await host.settle()
             backend.snapshot.catalog.state = "unavailable"
             await controller.refresh(); await host.settle()
-            XCTAssertTrue(host.text.contains("Catalog unavailable. Refresh to retry."))
+            XCTAssertTrue(host.text.contains("Project list unavailable. Refresh to check again."))
             XCTAssertNil(host.find("project-edit-\(ProjectListLayoutTests.id(1))"))
             XCTAssertEqual(host.find("project-search")?.accessibilityValue() as? String, "retained")
             backend.snapshot.catalog.state = "ready"

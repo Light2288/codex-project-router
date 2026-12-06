@@ -1,4 +1,5 @@
 import AppKit
+import CoreGraphics
 @preconcurrency import ApplicationServices
 import SwiftUI
 import XCTest
@@ -103,6 +104,22 @@ import XCTest
         if !target.performKeyEquivalent(with: event) { target.sendEvent(event) }
     }
 
+    /// Native buttons may track Space until key-up; queue its release before entering that loop.
+    func pressAndReleaseKey(_ characters: String, keyCode: UInt16, in target: NSWindow) throws {
+        let timestamp = ProcessInfo.processInfo.systemUptime
+        let down = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+            timestamp: timestamp, windowNumber: target.windowNumber, context: nil,
+            characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: keyCode))
+        let up = try XCTUnwrap(NSEvent.keyEvent(with: .keyUp, location: .zero, modifierFlags: [],
+            timestamp: timestamp + 0.01, windowNumber: target.windowNumber, context: nil,
+            characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: keyCode))
+        NSApp.postEvent(up, atStart: true)
+        target.sendEvent(down)
+        if let release = NSApp.nextEvent(matching: .keyUp, until: Date(), inMode: .default, dequeue: true) {
+            target.sendEvent(release)
+        }
+    }
+
     func snapshot(_ name: String, in target: NSWindow) throws {
         let view = try XCTUnwrap(target.contentView)
         let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
@@ -167,4 +184,11 @@ private enum NativeSelectionError: Error { case unavailable }
         try host.selectText("café 🧭\nstatus — ready", range: NSRange(location: 5, length: 2))
         XCTAssertEqual(try host.copySelection(), "🧭")
     }
+}
+
+/// A locked console cannot supply native foreground input or remote file-panel actions.
+@MainActor func requireUnlockedNativeSession() throws {
+    let session = CGSessionCopyCurrentDictionary() as? [String: Any]
+    try XCTSkipIf(session?["CGSSessionScreenIsLocked"] as? Bool == true,
+        "Requires an unlocked macOS session; native interaction acceptance remains pending.")
 }
