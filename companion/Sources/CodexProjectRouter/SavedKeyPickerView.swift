@@ -25,7 +25,7 @@ import Security
         ScrollViewReader { proxy in
             VStack(alignment: .leading, spacing: 10) {
                 Text("Saved API keys").font(.headline).textSelection(.enabled)
-                Text("Service and Account are Keychain item names, separate from your account name or API address.")
+                Text("Service and Account are Keychain item names, separate from your connection name or API address.")
                     .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                 Button("Find saved keys") { findKeys() }
                     .accessibilityIdentifier("keychain-lookup").disabled(busy)
@@ -44,7 +44,7 @@ import Security
                 }
                 DisclosureGroup("Advanced search options", isExpanded: $advanced) {
                     VStack(alignment: .leading, spacing: 7) {
-                        Text("Service and Account identify an item in Keychain. They are separate from your project account name and API address.")
+                        Text("Service and Account identify an item in Keychain. They are separate from your project connection name and API address.")
                             .font(.caption).textSelection(.enabled)
                         Text("Service filter (optional)").textSelection(.enabled)
                         TextField("Any service", text: $service).accessibilityIdentifier("keychain-service-filter")
@@ -72,7 +72,7 @@ import Security
     private var chooseTitle: String {
         switch role {
         case .codexConnection: return "Use this key for Codex's connection"
-        case .account: return "Use this key for this account"
+        case .account: return "Use this key for this connection"
         }
     }
     private func invalidate() {
@@ -96,7 +96,7 @@ import Security
                 guard active, generation == request, role == requestedRole, setup.preview?.context == context, setup.state == .ready else { return }
                 scope = result.keychainPath; references = result.listing.references
                 let count = references.count, omitted = result.listing.omittedItemCount
-                feedback = count == 0 ? "No saved keys found here. Try another supported Keychain or, for an account key, choose Paste an API key." : "\(count) saved \(count == 1 ? "key" : "keys") found. Choose the key you want to use."
+                feedback = count == 0 ? "No saved keys found here. Try another supported Keychain or, for a project connection, choose Paste an API key." : "\(count) saved \(count == 1 ? "key" : "keys") found. Choose the key you want to use."
                 if omitted > 0 { feedback += "\n\(omitted) \(omitted == 1 ? "item could" : "items could") not be listed because their Service or Account could not identify a usable key." }
                 busy = false; feedbackVersion += 1
             } catch {

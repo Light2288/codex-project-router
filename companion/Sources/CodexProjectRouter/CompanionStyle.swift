@@ -12,6 +12,7 @@ struct CompanionTaskHeader: View {
     var detail: String? = nil
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            Capsule().fill(Color.teal).frame(width: 28, height: 4).accessibilityHidden(true)
             Text(title).font(.largeTitle.weight(.semibold)).textSelection(.enabled)
                 .accessibilityAddTraits(.isHeader)
             if let detail {

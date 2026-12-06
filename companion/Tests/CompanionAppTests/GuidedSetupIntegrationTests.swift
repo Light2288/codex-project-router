@@ -160,8 +160,8 @@ import Security
         await router.selectConfiguration(config)
         await navigation.refreshEntry(); await mount()
         XCTAssertEqual(navigation.flow?.form.intent, .importConfiguration)
-        XCTAssertTrue(host.text.contains("Import project accounts"))
-        try host.press(title: "Use Work-Alias as the default account", in: host.window); await host.settle()
+        XCTAssertTrue(host.text.contains("Import saved connections"))
+        try host.press(title: "Use Work-Alias as the default connection", in: host.window); await host.settle()
         try host.press("setup-next"); await host.settle()
         XCTAssertTrue(host.text.contains("Review and save")); XCTAssertTrue(host.text.contains("Work-Alias"))
         try host.press("setup-save"); await wait { self.navigation.flow == nil }

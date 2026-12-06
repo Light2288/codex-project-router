@@ -123,10 +123,34 @@ import Darwin
         }
     }
 
+    func testValidationFocusesRelevantFieldAndRetainsOtherChoices() async throws {
+        try await withGuide { host, flow, _, _, _ in
+            try self.enterDetails(host)
+            try self.edit(host.find("setup-account-name"), value: "", host: host)
+            try host.press("setup-next"); await host.settle()
+            XCTAssertNotNil(host.find("setup-name-error"))
+            let nameElement = try XCTUnwrap(host.find("setup-account-name"))
+            let nameField = try XCTUnwrap((nameElement.object as? NSCell)?.controlView as? NSTextField ?? nameElement.object as? NSTextField)
+            XCTAssertNotNil(nameField.currentEditor())
+            XCTAssertTrue(host.window.firstResponder === nameField.currentEditor())
+            XCTAssertEqual(flow.form.accounts[0].upstreamBaseUrl, "https://work.example/api")
+            try self.edit(host.find("setup-account-name"), value: "Work", host: host)
+            try self.edit(host.find("setup-api-address"), value: "not an address", host: host)
+            try host.press("setup-next"); await host.settle()
+            XCTAssertNotNil(host.find("setup-address-error"))
+            let addressElement = try XCTUnwrap(host.find("setup-api-address"))
+            let addressField = try XCTUnwrap((addressElement.object as? NSCell)?.controlView as? NSTextField ?? addressElement.object as? NSTextField)
+            XCTAssertTrue(host.window.firstResponder === addressField.currentEditor())
+            XCTAssertEqual(flow.form.accounts[0].displayName, "Work")
+            XCTAssertEqual(flow.step, .accountDetails(flow.form.accounts[0].id))
+            try self.assertVisible("setup-address-error", host: host)
+            try await self.capture("guide-field-error", host: host)
+        }
+    }
     func testGuideUsesNativeFieldsRadioChoicesAndConcealedPasteInBothStyles() async throws {
         for style in [AccountSetupView.PresentationStyle.inline, .sheet] {
             try await withGuide(style: style) { host, flow, native, backend, actions in
-                XCTAssertTrue(host.text.contains("Account name")); XCTAssertTrue(host.text.contains("API address"))
+                XCTAssertTrue(host.text.contains("Connection name")); XCTAssertTrue(host.text.contains("API address"))
                 XCTAssertEqual(flow.form.accounts[0].displayName, ""); XCTAssertEqual(flow.form.accounts[0].upstreamBaseUrl, "")
                 try self.enterDetails(host)
                 try host.press("setup-next"); await host.settle()
@@ -182,6 +206,11 @@ import Darwin
             XCTAssertEqual(flow.form.incomingSelection?.service, "Incoming")
             try host.pressKey("\r", keyCode: 36, in: host.window); await host.settle()
             XCTAssertTrue(host.text.contains("Review and save")); XCTAssertEqual(backend.commits, 0)
+            XCTAssertTrue(host.text.contains("API address: https://work.example/api"))
+            XCTAssertTrue(host.text.contains("Codex's connection key"))
+            XCTAssertTrue(host.text.contains("Service: Work service"))
+            XCTAssertTrue(host.text.contains("Default connection:"))
+            XCTAssertTrue(host.text.contains("Save location: " + backend.preview.context.configPath))
             try await self.capture("guide-review", host: host)
             try host.press("setup-save"); await host.settle()
             XCTAssertEqual(actions.saves, 1); XCTAssertEqual(backend.commits, 0)
@@ -189,10 +218,10 @@ import Darwin
         }
     }
 
-    func testOriginalSuggestionRequiresDeliberateConfirmationAndSeparateDefault() async throws {
+    func testOriginalSuggestionDoesNotChooseOutgoingKeyOrDefault() async throws {
         try await withGuide(firstSetup: true) { host, flow, native, backend, actions in
             XCTAssertTrue(host.text.contains("The key Codex already uses"))
-            XCTAssertTrue(host.text.contains("choose the key for your project account separately"))
+            XCTAssertTrue(host.text.contains("choose the key for your project connection separately"))
             try host.press("codex-find-key"); await self.waitFor("could not recognize", host: host)
             XCTAssertNotNil(host.find("keychain-lookup")); XCTAssertFalse(flow.form.incomingConfirmed)
             native.rows = [[kSecAttrService as String: "Desktop", kSecAttrAccount as String: "Original"]]
@@ -200,6 +229,8 @@ import Darwin
             XCTAssertFalse(flow.form.incomingConfirmed)
             try host.press("keychain-use-0"); await host.settle()
             XCTAssertTrue(flow.form.incomingConfirmed)
+            XCTAssertNil(flow.form.accounts.first?.credential)
+            XCTAssertTrue(flow.form.defaultSelection.isEmpty)
             try host.press("setup-next"); await host.settle(); try self.enterDetails(host)
             try host.press("setup-next"); await host.settle()
             try host.press("account-use-codex-key"); await host.settle()
@@ -214,7 +245,7 @@ import Darwin
         }
     }
 
-    func testMethodChangesDiscardHeldLookup() async throws {
+    func testLateSearchCannotSelectAfterMethodOrContextChanges() async throws {
         try await withGuide { host, flow, native, _, _ in
             try self.enterDetails(host); try host.press("setup-next"); await host.settle()
             let entered = self.expectation(description: "Held native metadata")
@@ -236,9 +267,9 @@ import Darwin
     func testBrowserOutcomesAndFooterErrorsStayVisibleAtMinimumSize() async throws {
         try await withGuide { host, _, native, backend, actions in
             host.window.setContentSize(NSSize(width: 600, height: 560)); await host.settle()
-            try host.press("setup-next"); await self.waitFor("unique account name", host: host)
-            try self.assertVisible("setup-feedback", host: host)
-            try self.assertFeedbackFocused("setup-feedback", host: host)
+            try host.press("setup-next"); await self.waitFor("unique connection name", host: host)
+            try self.assertVisible("setup-name-error", host: host)
+            try self.assertFeedbackFocused("setup-account-name", host: host)
             try self.enterDetails(host); try host.press("setup-next"); await host.settle()
             try host.press("keychain-lookup"); await self.waitFor("No saved keys found", host: host)
             XCTAssertTrue(host.text.contains("Paste an API key"))

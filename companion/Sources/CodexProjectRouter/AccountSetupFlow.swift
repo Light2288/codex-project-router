@@ -20,7 +20,7 @@ enum AccountFormError: Error, LocalizedError {
     case name, credential, incoming, defaultChoice, changedImport
     var errorDescription: String? {
         switch self {
-        case .name: return "Use a unique account name of 1–80 characters, without leading/trailing whitespace or control characters."
+        case .name: return "Use a unique connection name of 1–80 characters, without leading/trailing whitespace or control characters."
         case .credential: return "Select an exact existing item, or enter a new key and choose its Keychain."
         case .incoming: return "Confirm the original Codex key separately."
         case .defaultChoice: return "Choose a default explicitly, or finish later without saving configuration."
@@ -61,7 +61,7 @@ struct AccountSetupForm {
     var title: String {
         if preview.sourceKind == "missing" { return "Create account configuration" }
         if isImport { return "Import account configuration" }
-        return intent == .setDefault ? "Choose default account" : "Add account"
+        return intent == .setDefault ? "Choose default connection" : "Add account"
     }
     init(preview: SetupPreview, intent: AccountSetupIntent) {
         self.preview = preview; self.intent = intent

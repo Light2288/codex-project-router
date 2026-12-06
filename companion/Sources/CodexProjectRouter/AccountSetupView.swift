@@ -9,7 +9,7 @@ struct AccountSetupPresentation {
     var canReconcile: Bool { state == .uncertain }
     var guidance: String {
         if state == .uncertain || state == .recoveryRequired {
-            if createdItem { return "A Keychain item may exist without saved account settings. Do not create it again. Keep the receipt and activation lock; check the outcome, then follow manual recovery guidance." }
+            if createdItem { return "A Keychain item may exist without saved connection settings. Do not create it again. Keep the receipt and activation lock; check the outcome, then follow manual recovery guidance." }
             return "Setup needs recovery or an operation outcome check. Do not create another item or retry Save. Preserve the receipt and activation lock; verify the helper has finished before any manual lock resolution."
         }
         if state == .saving { return "Keep this app open while Keychain permission and saving finish." }
@@ -30,6 +30,9 @@ struct AccountSetupPresentation {
     let onFinishLater: () -> Void
     let onClose: () -> Void
     var parentError: String? = nil
+    private enum DetailField: Hashable { case name, address }
+    @State private var invalidField: DetailField?
+    @FocusState private var focusedField: DetailField?
     @State private var localError: String?
     @State private var suggestion: CredentialReference?
     @State private var suggestionFeedback: String?
@@ -46,18 +49,26 @@ struct AccountSetupPresentation {
         .init(state: setup.state, routerCanSave: router.canBeginAccountSetup || setup.canSavePendingDestination,
             createdItem: setup.observedCreatedItem != nil || setup.pendingReceipt?.phase == .itemCreated || setup.pendingReceipt?.phase == .committing)
     }
+    private var taskTitle: String {
+        switch flow.form.intent {
+        case .add: return flow.form.preview.sourceKind == "missing" ? "Set up your first connection" : "Add a connection"
+        case .importConfiguration: return "Import saved connections"
+        case .setDefault: return "Choose the default connection"
+        case .complete: return "Complete your setup"
+        }
+    }
     private var heading: String {
         switch flow.step {
         case .codexKey: return "The key Codex already uses"
-        case .accountDetails: return "Name and address of the account"
-        case let .accountKey(id): return "Choose the API key for \(account(id)?.displayName ?? "this account")"
-        case .defaultAccount: return "Choose the default account"
+        case .accountDetails: return "Name and address"
+        case let .accountKey(id): return "Choose the API key for \(account(id)?.displayName ?? "this connection")"
+        case .defaultAccount: return "Choose the default connection"
         case .review: return "Review and save"
         }
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(flow.form.isImport ? "Import project accounts" : "Set up project accounts").font(.title2.bold()).textSelection(.enabled)
+            CompanionTaskHeader(title: taskTitle)
             Text("Step \((flow.steps.firstIndex(of: flow.step) ?? 0) + 1) of \(flow.steps.count): \(progressName)")
                 .font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
                 .accessibilityIdentifier("setup-progress")
@@ -65,7 +76,7 @@ struct AccountSetupPresentation {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
-                        Text(heading).font(.title3.bold()).textSelection(.enabled).id("step-top")
+                        Text(heading).font(.title2.bold()).textSelection(.enabled).id("step-top")
                             .accessibilityIdentifier("setup-step-heading")
                         if setup.state == .ready || setup.state == .saved { stepContents }
                         if setup.state == .loading { ProgressView("Reading saved settings…") }
@@ -86,14 +97,15 @@ struct AccountSetupPresentation {
             }
             footer
         }
-        .padding(style == .sheet ? 20 : 16)
+        .padding(CompanionStyle.contentPadding)
         .frame(minWidth: 600, idealWidth: 650, minHeight: 560, idealHeight: 690)
         .interactiveDismissDisabled(!setup.canDismiss)
         .onAppear { active = true }
         .onDisappear { active = false; generation += 1; flow.clearSecret() }
         .onChange(of: flow.step) { _, _ in
             generation += 1; suggestionBusy = false; suggestion = nil; suggestionFeedback = nil
-            keyLocationBusy = false; keyLocationError = nil; localError = nil
+            keyLocationBusy = false; keyLocationError = nil; localError = nil; invalidField = nil
+            if case .accountDetails = flow.step { focusedField = .name } else { focusedField = nil }
         }
         .onChange(of: parentError) { _, error in
             if error != nil { focusFeedback() }
@@ -107,9 +119,9 @@ struct AccountSetupPresentation {
     private var progressName: String {
         switch flow.step {
         case .codexKey: return "Codex connection"
-        case .accountDetails: return "Account details"
-        case .accountKey: return "Account API key"
-        case .defaultAccount: return "Default account"
+        case .accountDetails: return "Connection details"
+        case .accountKey: return "Connection API key"
+        case .defaultAccount: return "Default connection"
         case .review: return "Review"
         }
     }
@@ -124,8 +136,8 @@ struct AccountSetupPresentation {
     }
     private var codexKeyStep: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Codex already sends an API key when it connects. Choose the saved key it uses so the companion can accept those requests. You will choose the key for your project account separately. You can use the same key for both.").textSelection(.enabled)
-            Text("This choice does not change Codex's sign-in settings or choose the account used for your projects.").font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+            Text("Codex already sends an API key when it connects. Choose the saved key it uses so the companion can accept those requests. You will choose the key for your project connection separately. You can use the same key for both.").textSelection(.enabled)
+            Text("This choice does not change Codex's sign-in settings or choose the connection used for your projects.").font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
             Button("Find the saved key Codex uses") { findCodexKey() }
                 .accessibilityIdentifier("codex-find-key").disabled(suggestionBusy)
             if suggestionBusy { ProgressView("Checking the saved connection…").controlSize(.small) }
@@ -154,14 +166,24 @@ struct AccountSetupPresentation {
     }
     private func detailsStep(_ id: String) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("An account here is an API address and key, with a name you recognize. This does not create an account with your provider.").textSelection(.enabled)
-            Text("Account name").font(.headline).textSelection(.enabled)
+            Text("A connection is an API address and key, saved with a name you recognise. This does not create an account with your provider.").textSelection(.enabled)
+            Text("Connection name").font(.headline).textSelection(.enabled)
             TextField("For example, Work", text: accountBinding(id, \.displayName))
-                .accessibilityIdentifier("setup-account-name")
-            Text("A name you will recognize when choosing an account for a project.").font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                .accessibilityIdentifier("setup-account-name").accessibilityLabel("Connection name")
+                .focused($focusedField, equals: .name)
+                .accessibilityHint(invalidField == .name ? localError ?? "" : "A name you will recognise when assigning a connection to a project.")
+            if invalidField == .name, let localError {
+                Text(localError).font(.callout).textSelection(.enabled).accessibilityIdentifier("setup-name-error")
+            }
+            Text("For example, Work or Personal. You will use this name when assigning a connection to a project.").font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
             Text("API address").font(.headline).textSelection(.enabled)
             TextField("https://api.example.com/v1", text: accountBinding(id, \.upstreamBaseUrl))
-                .accessibilityIdentifier("setup-api-address")
+                .accessibilityIdentifier("setup-api-address").accessibilityLabel("API address")
+                .focused($focusedField, equals: .address)
+                .accessibilityHint(invalidField == .address ? localError ?? "" : "Include the full API prefix, for example /v1.")
+            if invalidField == .address, let localError {
+                Text(localError).font(.callout).textSelection(.enabled).accessibilityIdentifier("setup-address-error")
+            }
             Text("The API address supplied by your provider, including any ending such as /v1.").font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
         }.textFieldStyle(.roundedBorder)
     }
@@ -226,25 +248,26 @@ struct AccountSetupPresentation {
     }
     private var defaultStep: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("The default account is used for project chats that do not have another account assigned. When project routing is Off, all project chats use the default account. Chats outside projects keep the original Codex connection.").textSelection(.enabled)
+            Text("The default connection is used for project chats that do not have another connection assigned. When project routing is Off, all project chats use the default connection. Chats outside projects keep the original Codex connection.").textSelection(.enabled)
             ForEach(flow.form.defaultAccounts, id: \.id) { account in
-                Button("Use \(account.displayName) as the default account") { flow.confirmDefault(account.id) }
+                Button("Use \(account.displayName) as the default connection") { flow.confirmDefault(account.id) }
                     .keyboardShortcut(flow.form.defaultAccounts.count == 1 && flow.form.defaultSelection.isEmpty ? .defaultAction : nil)
                     .accessibilityIdentifier("setup-confirm-default")
-                if flow.form.defaultSelection == account.id { Text("Default account: \(account.displayName)").font(.headline).textSelection(.enabled) }
+                if flow.form.defaultSelection == account.id { Text("Default connection: \(account.displayName)").font(.headline).textSelection(.enabled) }
             }
         }
     }
     private var reviewStep: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Saving keeps these settings on this Mac. It does not start the router or change Codex's connection. Key access and a working provider reply will be checked when you use the connection.").textSelection(.enabled)
+            Text("Review the connection details below. Saving does not test whether the service accepts your keys.").textSelection(.enabled)
             if let original = flow.form.incomingSelection {
                 reviewHeading("Codex's connection key", edit: flow.form.needsIncomingChoice ? .codexKey : nil)
                 SavedKeyDetails(reference: original)
             }
             ForEach(flow.form.accounts, id: \.id) { account in
                 reviewHeading(account.displayName, edit: flow.steps.contains(.accountDetails(account.id)) ? .accountDetails(account.id) : nil)
-                Text("API address: \(account.upstreamBaseUrl)").font(.callout).textSelection(.enabled)
+                Text("API address: \(account.upstreamBaseUrl)").font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                Text("Key used for project chats").font(.callout.weight(.medium)).textSelection(.enabled)
                 if flow.form.nativeAccountID == account.id {
                     Text("New key to be saved in Keychain").font(.headline).textSelection(.enabled)
                     Text(account.credential?.keychainPath ?? "").font(.caption).textSelection(.enabled)
@@ -253,8 +276,8 @@ struct AccountSetupPresentation {
                 if let alias = account.sourceAlias { Text("Saved alias: \(alias)").font(.caption).textSelection(.enabled) }
             }
             let defaultID = flow.form.defaultIsPreserved ? flow.form.preview.defaultAccountId : flow.form.defaultSelection
-            reviewHeading("Default account: \(flow.form.defaultAccounts.first { $0.id == defaultID }?.displayName ?? "Select a default account")", edit: flow.form.offersDefaultChoice ? .defaultAccount : nil)
-            Text("Save location: \(flow.form.preview.context.configPath)").font(.caption).textSelection(.enabled)
+            reviewHeading("Default connection: \(flow.form.defaultAccounts.first { $0.id == defaultID }?.displayName ?? "Select a default connection")", edit: flow.form.offersDefaultChoice ? .defaultAccount : nil)
+            Text("Save location: \(flow.form.preview.context.configPath)").font(.caption).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             Text("Choosing a saved key checks its identifying details. It does not read the key or prove that your provider will accept it.").font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
             if flow.form.isImport { preservedBindings }
         }
@@ -279,7 +302,7 @@ struct AccountSetupPresentation {
     private var footer: some View {
         VStack(alignment: .leading, spacing: 8) {
             Divider()
-            if let error = localError ?? parentError ?? setup.error {
+            if let error = (invalidField == nil ? localError : nil) ?? parentError ?? setup.error {
                 SetupFeedbackText(message: saveErrorGuidance(error), identifier: "setup-feedback", revision: feedbackRevision, isError: true)
                 if saveErrorGuidance(error) != error {
                     DisclosureGroup("Technical details") { Text(error).font(.caption).textSelection(.enabled) }
@@ -303,12 +326,12 @@ struct AccountSetupPresentation {
                 if setup.state == .saving { ProgressView().controlSize(.small) }
                 if setup.state == .ready {
                     if flow.step == .review {
-                        Button(flow.form.isImport ? "Import accounts" : flow.form.intent == .setDefault ? "Save default account" : "Save setup") { save() }
-                            .keyboardShortcut(.defaultAction).accessibilityIdentifier("setup-save").disabled(!display.canSave)
+                        Button(flow.form.isImport ? "Import connections" : flow.form.intent == .setDefault ? "Save default connection" : "Save setup") { save() }
+                            .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).accessibilityIdentifier("setup-save").disabled(!display.canSave)
                     } else {
                         Button("Next") { next() }
                             .keyboardShortcut(flow.step == .defaultAccount && flow.form.defaultAccounts.count == 1 && flow.form.defaultSelection.isEmpty ? nil : .defaultAction)
-                            .accessibilityIdentifier("setup-next")
+                            .accessibilityIdentifier("setup-next").buttonStyle(.borderedProminent)
                     }
                 }
             }
@@ -318,7 +341,7 @@ struct AccountSetupPresentation {
         VStack(alignment: .leading, spacing: 8) {
             if let receipt = setup.pendingReceipt {
                 Text("Saved operation: \(receipt.operationId)").textSelection(.enabled)
-                Text("Account: \(receipt.account.displayName); receipt phase: \(receipt.phase.rawValue)").textSelection(.enabled)
+                Text("Connection: \(receipt.account.displayName); receipt phase: \(receipt.phase.rawValue)").textSelection(.enabled)
                 DisclosureGroup("Saved reference and recovery paths") {
                     SavedKeyDetails(reference: receipt.reference)
                     Text(receipt.account.upstreamBaseUrl).textSelection(.enabled)
@@ -332,7 +355,12 @@ struct AccountSetupPresentation {
     private func account(_ id: String) -> SetupPreview.Account? { flow.form.accounts.first { $0.id == id } }
     private func accountBinding(_ id: String, _ key: WritableKeyPath<SetupPreview.Account, String>) -> Binding<String> {
         Binding(get: { account(id)?[keyPath: key] ?? "" }, set: { value in
-            if let index = flow.form.accounts.firstIndex(where: { $0.id == id }) { flow.form.accounts[index][keyPath: key] = value }
+            if let index = flow.form.accounts.firstIndex(where: { $0.id == id }) {
+                guard flow.form.accounts[index][keyPath: key] != value else { return }
+                flow.form.accounts[index][keyPath: key] = value
+                let field: DetailField = key == \.displayName ? .name : .address
+                if invalidField == field { invalidField = nil; localError = nil }
+            }
         })
     }
     private func chooseAccountKey(_ reference: CredentialReference, id: String) {
@@ -340,8 +368,14 @@ struct AccountSetupPresentation {
         flow.selectKeyMethod(.savedItem, for: id); flow.form.accounts[index].credential = reference
     }
     private func next() {
-        do { try flow.next(); localError = nil }
-        catch { localError = safe(error); focusFeedback() }
+        do { try flow.next(); localError = nil; invalidField = nil }
+        catch {
+            localError = safe(error)
+            if case .accountDetails = flow.step {
+                invalidField = error is AccountValidationError ? .address : .name
+                focusedField = invalidField
+            } else { focusFeedback() }
+        }
     }
     private func save() {
         guard display.canSave else { return }
@@ -401,14 +435,14 @@ struct AccountSetupPresentation {
     private func safe(_ error: Error) -> String {
         if let error = error as? AccountFormError {
             switch error {
-            case .name: return "Use a unique account name of 1–80 characters, without spaces at the beginning or end, or control characters."
+            case .name: return "Use a unique connection name of 1–80 characters. Remove spaces at either end, line breaks or other hidden characters."
             case .credential: return "Choose a saved API key or paste a valid key. If asked, choose a supported Keychain to save it in."
             case .incoming: return "Choose and confirm the saved key Codex already uses."
-            case .defaultChoice: return "Choose a default account. To pause setup, select Save and finish later."
+            case .defaultChoice: return "Choose a default connection. To pause setup, select Save and finish later."
             case .changedImport: return "The imported settings must keep their saved API addresses, keys and Codex connection. Reload the preview to continue."
             }
         }
-        if let error = error as? AccountValidationError { return error.localizedDescription }
+        if error is AccountValidationError { return "Use the full HTTPS API address from your service, such as https://api.example.com/v1. Leave out usernames, passwords and any text after ? or #." }
         if let error = error as? KeychainError { return error.localizedDescription }
         return "Setup could not continue. Review your choices and the saved recovery information."
     }
