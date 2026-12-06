@@ -123,16 +123,16 @@ schema-1/schema-2 and managed schema-1 behavior stays unchanged.
 
 **Off still needs the router listener.** It suspends project overrides; it does
 not restore direct settings or authorize Stop/Quit.
-When recovery is required, use **Restore direct**, restart Codex, verify and
+When recovery is required, use **Restore original connection**, restart Codex, verify and
 confirm a direct response, then stop the owned listener when permitted. Closing
 the controls window leaves the companion running.
 
 The navy icon appears in the Dock and **⌘Tab** while controls are open, including
 when minimized or hidden. Closing controls returns the running app to the menu
-bar; **Open controls…** brings it back. **Quit** from the Dock uses the same
+bar; **Open Project Router…** brings it back. **Quit** from the Dock uses the same
 guarded recovery checks. Pinned and recent Dock items follow your macOS settings.
 
-Open a project to choose an existing account or **Use default**. **Save and apply**
+Open a project to choose an existing connection or **Use default**. **Save and apply**
 updates the exact owned running router without an ordinary Codex restart; **Save**
 is available when safely stopped and Direct, for the next explicit Start in Off.
 Choosing the named default is still an explicit override; **Use default** removes

@@ -4,7 +4,7 @@ Detailed configuration, CLI operation, recovery, compatibility, and validation.
 Run commands from the repository root. For a quick introduction and companion
 installation, see the [project README](../README.md).
 
-Experimental local proxy for automatic project identification in Codex desktop. The native companion creates or imports named accounts, saves an explicit default, and starts project routing Off. For identified projects, Off uses that default account's HTTPS destination and Keychain credential; On applies saved project overrides, while projects without an override inherit the default. In companion-managed, ready schema-2 account routing, proven projectless chats, model lists and permitted unassigned automatic titles use the original Codex connection in both modes. The incoming desktop credential is verified separately. Standalone schema-1/schema-2 and managed schema-1 behavior stays unchanged.
+Experimental local proxy for automatic project identification in Codex desktop. The native companion creates or imports named connections (service API addresses and key references), saves an explicit default connection, and starts project routing Off. For identified projects, Off uses that default account's HTTPS destination and Keychain credential; On applies saved project overrides, while projects without an override inherit the default. In companion-managed, ready schema-2 account routing, proven projectless chats, model lists and permitted unassigned automatic titles use the original Codex connection in both modes. The incoming desktop credential is verified separately. Standalone schema-1/schema-2 and managed schema-1 behavior stays unchanged.
 
 The router relies on observed internal request headers and local desktop state. Check the [validation report](validation/desktop-project-identification-validation.md) for what has actually been tested. Passing local tests does not establish desktop-to-gateway compatibility. Live testing passed the primary chat lifecycle matrix. The [metadata validation](validation/auxiliary-request-metadata-validation.md) identified additional title-generation requests whose temporary IDs have no proven project origin. They remain blocked by default. The optional narrow title policy below allows qualifying initial-title requests without project attribution; see its [validation report](validation/unassigned-title-request-policy.md) for current evidence.
 
@@ -30,19 +30,47 @@ New companion configurations use `schemaVersion: 2`; schema 1 remains supported 
 
 Keep actual endpoints, project mappings, Keychain references, configuration backups, and private run evidence outside Git. The router rejects a configuration stored inside its checkout. It never runs the desktop authentication helper. Configuration loading, startup, health, status, activation and rollback retrieve no credentials and send no destination-preflight requests, including when credential routing is enabled. Local readiness probes remain permitted.
 
+## Companion navigation and connection status
+
+The main window separates **Overview** (start/connect and current routing),
+**Projects** (search, organization and assignment editing), **Setup** (connections,
+default, saved file and Advanced runtime selection), and **Recovery** (restoration,
+reply checks and safe stopping). Open the window through **Open Project Router…**
+in the menu bar. Closing or minimizing it leaves the app and owned router running;
+use Quit for a guarded exit.
+
+Startup shows **Checking saved setup…** before choosing first-use, unfinished or
+ready presentation. **Saved setup not found** means the remembered file is missing:
+check the shown location, choose its current file or use Check again. This does
+not restore Codex or recreate the setup. Keep any recovery evidence. An unsafe or
+unreadable file, running operation and recovery obligation retain their own guards.
+
+A **connection** is a service API address and key reference saved with a name.
+It is distinct from provider signup and ChatGPT subscription sign-in. The **default
+connection** handles identified projects without another assignment (all identified
+projects while Off). The **original Codex connection** is retained for proven
+projectless requests and restoration. Existing configuration/CLI `account` fields
+and schema versions are unchanged.
+
+In Overview, starting, connecting Codex, changing On/Off and confirming a working
+reply are separate actions. Saved settings, a ready listener and a successful
+mode change do not prove that Codex reloaded its settings or a provider accepted
+a request. Connection details expose these independent facts. Required recovery,
+restart and reply checks remain visible outside optional Advanced content.
+
 ## Account and default setup
 
 Setup supports an existing custom HTTP Responses API provider and a supported
 saved original key. ChatGPT subscription sign-in alone is not this provider setup.
 Keep the compatible direct provider and its authentication helper. You can finish
-account setup while Codex continues to use that direct connection; the guide does
+connection setup while Codex continues to use that direct connection; the guide does
 not execute the helper, test a destination, or change desktop authentication.
 
 1. On **Welcome to Codex Project Router**, choose **Create a new setup** for a
    fresh automatically allocated private location. **Choose a different save
    location…** selects an absent JSON file in a private directory outside Git and
    application bundles. **Open an existing setup…** opens an existing file. Ready
-   settings go directly to everyday controls; legacy/incomplete files get only
+   settings go directly to Overview; legacy/incomplete files get only
    the relevant import/completion steps. Missing or unsafe selected files and
    recovery obligations get attention guidance, rather than a silent reset.
 2. At **The key Codex already uses**, choose **Find the saved key Codex uses** and
@@ -50,30 +78,30 @@ not execute the helper, test a destination, or change desktop authentication.
    correct saved item manually. This key verifies the requests Codex already
    sends. It is separate from the key used for outgoing project requests; using
    the same key for both is an explicit choice. A suggestion does not confirm it.
-3. At **Name and address of the account**, fill the initially empty **Account
-   name** and **API address**. An account is a recognizable name plus the provider's
+3. At **Name and address**, fill the initially empty **Connection
+   name** and **API address**. A connection is a recognizable name plus the provider's
    HTTPS address and key; this does not sign up for a provider. Preserve the full
    API prefix, such as `/v1`, using ASCII/punycode hostnames.
 4. Choose **Use a saved key** or **Paste an API key**. Saved mode offers **Find
-   saved keys** and requires **Use this key for this account**. You can also choose
-   **Use Codex's confirmed key for [account name]**. Paste mode shows a concealed
+   saved keys** and requires **Use this key for this connection**. You can also choose
+   **Use Codex's confirmed key for [connection name]**. Paste mode shows a concealed
    **API key** field directly under the method choices; it creates an item only
    at the final save. **Advanced — where to save this key** optionally selects
    another supported user-owned file-backed Keychain. Your Mac's default stays
    unchanged. If automatic location discovery fails, enter that explicit path.
-5. Explicitly choose **Use [account name] as the default account**, even for one
-   account. Project chats without an override use this default; all project chats
+5. Explicitly choose **Use [connection name] as the default connection**, even for one
+   connection. Project chats without an override use this default; all project chats
    use it while routing is Off. Chats proven outside projects keep the original
    Codex connection in either mode.
-6. **Review and save** shows the key roles, accounts, complete addresses, default
+6. **Review and save** shows the key roles, connections, complete addresses, default
    and save location. Use **Edit** / **Back** to correct them, then **Save setup**
-   (or **Import accounts** / **Save default account** for those tasks). **Next**
+   (or **Import connections** / **Save default connection** for those tasks). **Next**
    only validates the step; it never creates an item or runnable configuration.
-   Success says **Setup saved — ready to start** and opens everyday controls.
+   Success says **Setup saved — ready to start** and opens Overview.
 
 **Save is separate from Start.** It does not start/activate the router, restart
 Codex, or turn project routing On. Choose **Start router (routing Off)** explicitly
-when ready. Initial integration still uses **Activate for provider…**, a manual
+when ready. In Overview, **Connect Codex…** opens a provider-wide consent alert, followed by a manual
 Codex restart, a working reply, and **I restarted Codex and received a routed
 response**. After integration, start the router before Codex sends requests through
 it. Saving or readiness does not establish key access, provider acceptance or billing.
@@ -84,7 +112,7 @@ it. Saving or readiness does not establish key access, provider acceptance or bi
 global search list also contains System Keychain. The UI shows the actual completed
 scope. **Advanced search options** has **Service filter (optional)**, **Account
 filter (optional)** and **Other Keychain location (optional)**. These identify a
-Keychain item; they are separate from your project account's name and API address.
+Keychain item; they are separate from your connection's name and API address.
 An exact supported user-owned path does not change the default or search list.
 An unsupported/denied requested scope fails the whole search; results are not
 silently collected from other locations. Omitted unusable service/account rows
@@ -112,10 +140,10 @@ working**. A failed draft write leaves the form open with visible feedback and
 clears the pasted value. **Discard unfinished setup…** asks before removing that
 progress, and never removes accounts, original settings, items or recovery evidence.
 To open a different file when a draft conflicts, resolve the draft explicitly first.
-A ready existing setup remains usable alongside a later **Add account…** draft;
+A ready existing setup remains usable alongside a later **Add a connection…** draft;
 adding preserves its default/assignments. **Choose default…** is its own guided
 save. **Browse projects** remains read-only during unfinished setup. Switching
-configuration is under **Advanced** → **Setup** → **Open another setup…**.
+configuration is under **Setup** → **Open another setup…**.
 
 Drafts are separate from runnable configuration, operational journals and native
 creation receipts. Fixed `.setup-draft-recovery.json` temporarily retains validated
@@ -130,7 +158,7 @@ That cleanup error does not authorize creating the key again.
 Account/default saves need fresh same-context Direct settings, any required direct
 response confirmation, no owned listener, an independently empty selected port,
 and no conflicting recovery, mutation or lock. Routing Off alone is insufficient.
-Forms remain available for review while routing runs. **Restore direct**, restart
+Forms remain available for review while routing runs. **Restore original connection**, restart
 Codex, confirm a working direct reply, and safely **Stop owned router** before such
 saves. Each later Start loads saved state in Off; this adds no general live reload.
 
@@ -313,7 +341,7 @@ limitations.
 For a safe update/restart of an existing installation:
 
 1. Retain private checkpoints for the selected/normal configuration, provider,
-   recovery context and original option presence. Use **Restore direct** for the
+   recovery context and original option presence. Use **Restore original connection** for the
    retained context, preserving unrelated edits.
 2. Manually restart Codex, receive and confirm a working direct response, then use
    guarded **Stop** / **Quit**. Verify the exact owned app/router exited and its
@@ -369,7 +397,7 @@ may have persisted: do not repeat it, assume rollback, or issue a second command
 to finish applying. Refresh observes the exact operation's saved/running evidence;
 unresolved or divergent evidence keeps assignment writes blocked. Closing the
 editor does not cancel or repeat an accepted save. Direct recovery remains
-available subject to its own checks: **Restore direct**, manually restart Codex,
+available subject to its own checks: **Restore original connection**, manually restart Codex,
 confirm a working direct response, then guarded Stop. No process or stale lock is
 adopted automatically. A provider rewrite with identical content can still change
 recovery metadata and conservatively reopen Direct confirmation. Follow the renewed
@@ -394,9 +422,9 @@ general cross-account continuation.
 
 ## Project list organization
 
-In account mode, the list uses **Needs attention**, **Custom account**, **Default
-account**, then **No active chats (N)**, omitting empty sections. Custom account
-means **Accounts selected for individual projects.** Selecting today's default
+In account mode, the list uses **Needs attention**, **Assigned connections**, **Default
+connection**, then **No active chats (N)**, omitting empty sections. Assigned connections
+means **Connections chosen for individual projects.** Selecting today's default
 by name remains an explicit custom assignment even after the default changes.
 Inherited and legacy-inherited projects say **Uses default**; the saved default is
 identified once for the section. Missing bindings never silently become inherited.
@@ -676,7 +704,7 @@ shows Uncertain or Unavailable until a fresh read can reconcile it; controls do
 not retry a mutation.
 Matching readiness, process ownership, routing mode and desktop-response
 confirmation are separate facts. Mode changes do not satisfy restart/response
-obligations from provider changes. **Restore direct** is a separate recovery flow:
+obligations from provider changes. **Restore original connection** is a separate recovery flow:
 restore the bound provider settings, restart Codex, verify and confirm a direct
 response, then stop the owned listener when permitted. Off still needs the listener.
 An external listener is never adopted or stopped. No last-used On state, automatic

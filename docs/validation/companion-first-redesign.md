@@ -21,8 +21,12 @@ Specification approval was “approved”; the separate plan/execution approval 
 model switch is claimed. No worktree, push or merge was performed.
 
 The review artifact is `dist/Codex Project Router.app`, rebuilt with the existing
-installed Node 24 and local ad-hoc signing. Product source/build identifiers and
-final command results are recorded below as they become available. Compilation
+installed Node 24 and local ad-hoc signing. Product source commit: `3bb434bceeeb1d00508bd7582ed7600f23aa3c13`. Its
+`companion/Sources` Git tree is `7df0d6b49f9185f73e78de7f4aa31d8c2aaadaa8`.
+The final rebuilt executable SHA-256 is
+`7adf21a2d79f587ea8a6e06689d2803f38e13e0114aac05da0591ff6768af2ca`.
+Later usage/validation commits do not change product source. Environment:
+macOS27.2.1 (26B131), Apple silicon, Node24.21.0. Compilation
 alone does not establish interaction acceptance.
 
 All native hosts use production views with controlled backends and disposable
@@ -101,7 +105,11 @@ and remote native-panel acceptance is pending, not waived by explicit skips.
 | Task7 `npm run companion:build` | Exit0: “Built and ad-hoc signed dist/Codex Project Router.app”; existing file-backed Security/ACL deprecation diagnostics retained |
 | Task7 `npm run companion:package-test` | Exit1:32 tests,30 pass,2 fail,0 skip. Clean-window and source-denied ready-window AX checks failed with `setup-native-session-locked-true`; remembered-missing/return-navigation branches not reached. Native Keychain/create/reader, source-denial, bundled routing/projectless/catalog checks and owned cleanup passed where reached |
 | `node --check test/companion-package.test.js` | Exit0 |
-| Final prescribed sequence | Pending |
+| Final `npm run companion:test` | Exit0:327 core cases with1 inherited ownership-privilege skip,196 app cases with5 locked-session skips, zero failures. The earlier shared-deadline regression passed in this full run |
+| Final `npm run companion:build` | Exit0: rebuilt/ad-hoc signed the current source; existing Security/ACL deprecation warnings |
+| Final `npm test` | Exit1:1,154 tests;1,152 pass,2 fail,0 skip. The two failures are the same locked packaged welcome/ready AX checks |
+| Final `npm run companion:package-test` | Exit1:32 tests;30 pass,2 locked AX failures,0 skip. Remembered-missing and return-navigation remain unobserved |
+| Final `git diff --check` | Exit0 |
 
 The earlier locked held-alert test process was sampled waiting in the main run
 loop and only its positively owned test PIDs were terminated. No product change
@@ -136,10 +144,10 @@ where the listed native/environmental work remains pending.
 | AC-19 | Native four-appearance/minimum/larger matrix, long editor and200 projects inspected |
 | AC-20 | Resolved text/focus contrast tests; native appearances; actual global preference toggling unobserved |
 | AC-21 | Native selection, radio/fields/search/dialog tests; final keyboard/VoiceOver pending |
-| AC-22 | Final full regression sequence pending; no Node/credential/schema semantics changed |
+| AC-22 | Full Swift regression zero failures; Node1,152/1,154 and package30/32 with locked native failures; no Node/credential/schema semantics changed |
 | AC-23 | Inventory separates model, hosted, packaged and unobserved comprehension/provider evidence |
-| AC-24 | Usage documentation update pending |
-| AC-25 | Current local build exists; final sequence/package zero-failure gate and independent review pending |
+| AC-24 | Companion reference, operating guide and root menu-label instructions updated |
+| AC-25 | Current local build exists and sequence ran; package/native acceptance and independent final review remain pending |
 | AC-26 | Private fixtures and local-only branch preserved; final closeout pending |
 
 ## Remaining work before verified delivery
@@ -147,7 +155,30 @@ where the listed native/environmental work remains pending.
 Unlock the Mac and leave the session available for foreground checks. Rerun the
 required panel, keyboard and changed-blocker focus tests, inspect exact packaged
 welcome/ready/missing return use, and perform the owned-app VoiceOver smoke. Then
-complete the prescribed sequential verification and independent specification/
+repeat the prescribed sequential verification and complete independent specification/
 quality review, record the current source/build identity and clean only owned
 scratch artifacts. No real-provider run or nontechnical usability acceptance is
 claimed or required as a substitute for those native checks.
+
+## Execution handoff
+
+Tasks1–6 are committed and complete. Task7 has implemented/committed native and
+packaged checks, but its foreground acceptance is incomplete. Task8 usage docs
+and the initial final verification sequence are complete; verified delivery and
+independent review remain pending. The personal sequential final review gate has
+not been started, because the required native evidence is unavailable. No review
+pass, final acceptance or branch-finish claim is made.
+
+Implementation-order rulings: project list state hoisting moved from Task4 to
+Task1 to avoid losing query/disclosure state when the root gained destinations
+(cost if wrong: earlier call-site churn). Documentation and sequential checks
+continued during the lock (cost if wrong: refresh evidence/docs after any unlocked
+fix). Scope and safeguards were preserved. No deferred review minors have been
+recorded; independent review has not run.
+
+Keep this plan's scratch ledger/logs until the final review is resolved. The
+locked held-alert run was terminated; any uncertain leftover synthetic directory
+must be inspected by exact identity before cleanup, never by deleting a broad
+Caches/temp pattern. All completed native Keychain/package fixture cleanup
+assertions passed. The rebuilt app is available locally, with verification still
+incomplete. Do not push, merge or start another increment.
