@@ -5,8 +5,68 @@ import CompanionCore
 @testable import CodexProjectRouter
 
 @MainActor final class ControlsPresentationTests: XCTestCase {
+    // Retained activation evidence must not replace a healthy routed reply check with recovery.
+    func testOverviewSeparatesSavedRunningProviderModeAndReply() async throws {
+        try await withPendingDirectController { controller, backend, _ in
+            XCTAssertEqual(ControlsPresentation(controller: controller).nextStep, .recovery)
+            await controller.confirmDirectResponse()
+            XCTAssertEqual(ControlsPresentation(controller: controller).nextStep, .start)
+            backend.routingError = nil
+            await controller.start()
+            XCTAssertEqual(ControlsPresentation(controller: controller).nextStep, .connect)
+            XCTAssertEqual(controller.projectRoutingStatus, .known(.off))
+            backend.snapshot.provider.state = "router"
+            backend.snapshot.provider.recordPhase = "active"
+            await controller.refresh()
+            XCTAssertEqual(ControlsPresentation(controller: controller).nextStep, .verifyRouted)
+            XCTAssertNotEqual(controller.desktopConfirmation, .confirmedRouted)
+            await controller.confirmRoutedResponse()
+            XCTAssertEqual(ControlsPresentation(controller: controller).nextStep, .routing)
+            XCTAssertNotNil(controller.recoveryContext)
+            XCTAssertEqual(backend.controlCount, 0)
+        }
+    }
+    func testRequiredActivationAndResponseCheckAreOutsideAdvanced() async throws {
+        try await withPendingDirectController { controller, backend, _ in
+            await controller.confirmDirectResponse()
+            let host = NativeProjectHost(ControlsView(controller: controller, navigation: QuitGuidanceNavigation()))
+            defer { host.close() }
+            await host.settle()
+            backend.routingError = nil
+            try host.press("overview-start"); await host.settle()
+            XCTAssertEqual(backend.startCount, 1)
+            XCTAssertEqual(controller.projectRoutingStatus, .known(.off))
+            XCTAssertNotNil(host.find("overview-connect"))
+            backend.snapshot.provider.state = "router"
+            backend.snapshot.provider.recordPhase = "active"
+            await controller.refresh(); await host.settle()
+            XCTAssertNotNil(host.find("overview-confirm-routed"))
+            XCTAssertNotEqual(controller.desktopConfirmation, .confirmedRouted)
+            try host.press("overview-confirm-routed"); await host.settle()
+            XCTAssertEqual(controller.desktopConfirmation, .confirmedRouted)
+            XCTAssertEqual(backend.controlCount, 0)
+        }
+    }
+    func testUnknownAndPendingModeNeverLookConfirmed() async throws {
+        try await withPendingDirectController { controller, backend, _ in
+            await controller.confirmDirectResponse()
+            backend.routingError = nil
+            await controller.start()
+            XCTAssertEqual(ControlsPresentation(controller: controller, pendingRoutingMode: .on).nextStep, .waiting)
+            backend.snapshot.provider.state = "router"
+            backend.snapshot.provider.recordPhase = "active"
+            await controller.refresh()
+            backend.routingError = CompanionError.routingModeUncertain
+            await controller.refresh()
+            XCTAssertNotEqual(ControlsPresentation(controller: controller).nextStep, .routing)
+            XCTAssertNotEqual(controller.desktopConfirmation, .confirmedRouted)
+            XCTAssertFalse(controller.canSetProjectRouting)
+        }
+    }
+
     func testActivationAlertCopiesAndKeepsCancelAndDefaultActions() async throws {
         try await withPendingDirectController { controller, backend, _ in
+            await controller.confirmDirectResponse()
             backend.routingError = nil
             await controller.start()
             let host = NativeProjectHost(ControlsView(controller: controller, navigation: QuitGuidanceNavigation()))
@@ -16,13 +76,12 @@ import CompanionCore
                 clipboard.restore(); host.close()
             }
             await host.settle()
-            try host.press("companion-setup"); await host.settle()
             let heading = "Activate routing for every chat using this provider?"
-            try host.press(title: "Activate for provider…", in: host.window)
+            try host.press(title: "Connect Codex…", in: host.window)
             let alert = try await host.dialog(containing: heading)
             try host.selectText(heading, range: NSRange(location: 0, length: heading.utf16.count), in: alert)
             XCTAssertEqual(try host.copySelection(in: alert), heading)
-            let message = "This changes the provider-wide setting. Identified projects without an override inherit the configured default account; unresolved project identity may block a request. Restart Codex manually after this initial activation and confirm a working routed response. The listener is still required while project routing is Off. Keep it running until direct recovery is confirmed."
+            let message = "This changes the provider-wide setting. Identified projects without an override inherit the configured default connection; unresolved project identity may block a request. Restart Codex manually after this initial activation and confirm a working routed response. The listener is still required while project routing is Off. Keep it running until direct recovery is confirmed."
             try host.selectText(message, range: NSRange(location: 0, length: message.utf16.count), in: alert)
             XCTAssertEqual(try host.copySelection(in: alert), message)
             XCTAssertEqual(backend.controlCount, 0)
@@ -30,7 +89,7 @@ import CompanionCore
             try host.pressKey("\u{1b}", keyCode: 53, in: alert)
             await host.settle()
             XCTAssertEqual(backend.controlCount, 0)
-            try host.press(title: "Activate for provider…", in: host.window)
+            try host.press(title: "Connect Codex…", in: host.window)
             let again = try await host.dialog(containing: heading)
             try host.selectText(heading, range: NSRange(location: 0, length: heading.utf16.count), in: again)
             try host.pressKey("\r", keyCode: 36, in: again)
@@ -48,7 +107,7 @@ import CompanionCore
             let journal = try store.load()
             try host.selectText("Project routing", range: NSRange(location: 0, length: 15))
             XCTAssertEqual(try host.copySelection(), "Project routing")
-            try host.selectText("No default account designated", range: NSRange(location: 3, length: 7))
+            try host.selectText("No default connection designated", range: NSRange(location: 3, length: 7))
             XCTAssertEqual(try host.copySelection(), "default")
             await controller.refresh()
             await host.settle()
@@ -118,7 +177,7 @@ import CompanionCore
                 display = ControlsPresentation(controller: controller)
                 XCTAssertEqual(display.routingState, state)
                 XCTAssertNil(display.routingActionTitle)
-                XCTAssertEqual(display.globalAccount, "No default account designated")
+                XCTAssertEqual(display.globalAccount, "No default connection designated")
                 XCTAssertEqual(display.confirmation, "Not confirmed")
             }
         }
@@ -137,7 +196,7 @@ import CompanionCore
             await controller.refresh()
             let before = QuitGuidance.current(for: controller)
             let display = ControlsPresentation(controller: controller)
-            XCTAssertEqual(display.globalAccount, "Default account: Personal")
+            XCTAssertEqual(display.globalAccount, "Default connection: Personal")
             XCTAssertEqual(QuitGuidance.current(for: controller), before)
             XCTAssertNil(controller.ownedRouter)
             XCTAssertEqual(backend.startCount, 0); XCTAssertEqual(backend.controlCount, 0)
@@ -289,7 +348,7 @@ import CompanionCore
             let inspections = backend.inspectCount
             let display = ControlsPresentation(controller: controller)
             XCTAssertEqual(display.originalConnectionGuidance, "Chats outside projects use the original Codex connection in On and Off. Model lists and permitted automatic titles use it too.")
-            XCTAssertEqual(display.globalAccount, "Default account: Personal")
+            XCTAssertEqual(display.globalAccount, "Default connection: Personal")
             XCTAssertEqual(display.readiness, "No matching listener ready")
             XCTAssertEqual(display.ownership, "No owned router")
             XCTAssertEqual(display.confirmation, "Not confirmed")
@@ -418,8 +477,7 @@ import CompanionCore
             defer { host.close() }
             await host.settle()
             XCTAssertTrue(host.text.contains("Project routing"))
-            try host.press("companion-setup"); await host.settle()
-            XCTAssertTrue(host.text.contains("Advanced"))
+            XCTAssertTrue(host.text.contains("Connection details"))
             try host.press("companion-projects"); await host.settle()
             try host.search("retained"); await host.settle()
             backend.snapshot.catalog.state = "unavailable"

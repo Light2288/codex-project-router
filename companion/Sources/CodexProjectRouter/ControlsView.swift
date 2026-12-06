@@ -3,113 +3,6 @@ import AppKit
 import UniformTypeIdentifiers
 import CompanionCore
 
-@MainActor struct ControlsPresentation {
-    let controller: RouterController
-    var pendingRoutingMode: ProjectRoutingMode? = nil
-    var routingState: String {
-        if let pendingRoutingMode { return "Switching project routing \(pendingRoutingMode == .on ? "On" : "Off")…" }
-        switch controller.projectRoutingStatus {
-        case .known(.on): return "On"
-        case .known(.off): return "Off"
-        case .uncertain: return "Uncertain — refresh to check"
-        case .unavailable: return "Unavailable"
-        case .notRunning: return "Router not running"
-        }
-    }
-    var routingActionTitle: String? {
-        guard pendingRoutingMode == nil else { return nil }
-        switch controller.projectRoutingStatus {
-        case .known(.on): return "Turn project routing Off"
-        case .known(.off): return "Turn project routing On"
-        case .notRunning where controller.canStart: return "Start router (routing Off)"
-        default: return nil
-        }
-    }
-    var globalAccount: String {
-        guard controller.inspection?.configuration.mode == "accounts" else { return "Existing global provider account" }
-        guard let account = controller.inspection?.configuration.defaultAccount else { return "No default account designated" }
-        return "Default account: \(account.displayName)"
-    }
-    var originalConnectionGuidance: String? {
-        guard controller.inspection?.configuration.mode == "accounts" else { return nil }
-        return "Chats outside projects use the original Codex connection in On and Off. Model lists and permitted automatic titles use it too."
-    }
-    var accountSetupGuidance: String? {
-        switch controller.inspection?.configuration.setupState {
-        case "migration_required": return "Import this configuration to choose named accounts, an incoming credential and an explicit default. Saved project bindings will be preserved."
-        case "required": return "Account setup is incomplete. Choose an incoming credential and designate a default before Start."
-        case "invalid": return "Account setup is invalid. Preserve direct recovery evidence and select a valid configuration."
-        default: return controller.selectedConfiguration == nil || controller.inspection?.configuration.state == "missing" ? "Create a private account configuration from the compatible direct provider, or select an existing configuration to import." : nil
-        }
-    }
-    var assignmentGuidance: String? {
-        if controller.pendingAssignmentOperationID != nil && controller.busy {
-            return "Assignment save in progress. The app keeps tracking it if the editor closes."
-        }
-        if controller.assignmentRequiresReconciliation {
-            return controller.assignmentStatus == .diverged
-                ? "Assignment or recovery information changed. The previous save remains pending. Refresh to inspect saved and running assignments; Direct recovery remains available."
-                : "Assignment outcome unconfirmed. Refresh to inspect the pending save; Direct recovery remains available."
-        }
-        return nil
-    }
-    var configuration: String {
-        if let guidance = accountSetupGuidance, controller.inspection?.configuration.setupState != nil { return guidance }
-        switch controller.inspection?.configuration.state {
-        case "valid": return "Valid"
-        case "invalid": return "Invalid configuration. Select a valid private file."
-        case "unavailable": return "Configuration unavailable. Check the selected file."
-        default: return "Setup required"
-        }
-    }
-    var disk: String {
-        switch controller.inspection?.provider.state {
-        case "direct": return "Direct"
-        case "router": return "Router"
-        case "conflict": return "Conflict — inspect recovery evidence"
-        default: return "Unavailable"
-        }
-    }
-    var readiness: String {
-        switch controller.inspection?.provider.proxyReady {
-        case true: return "Matching listener ready"
-        case false: return "No matching listener ready"
-        default: return "Unknown"
-        }
-    }
-    var ownership: String {
-        if controller.ownedRouter != nil { return "Owned by this app session" }
-        if controller.needsManualListenerCleanup { return "External listener; never owned" }
-        return "No owned router"
-    }
-    var confirmation: String {
-        switch controller.desktopConfirmation {
-        case .unknown: return "Not confirmed"
-        case .routedPending: return "Routed response confirmation pending"
-        case .directPending: return "Direct response confirmation pending"
-        case .confirmedRouted: return "User confirmed routed response"
-        case .confirmedDirect: return "User confirmed direct response"
-        }
-    }
-    var recoveryGuidance: String? {
-        guard controller.recoveryContext != nil, controller.desktopConfirmation != .confirmedDirect else { return nil }
-        if controller.canConfirmDirectResponse {
-            return controller.ownedRouter == nil
-                ? "The direct response check is still pending. You can close this idle app after Quit verifies the saved recovery information."
-                : "Direct settings are saved. Confirm a working direct response before Stop or Quit."
-        }
-        return "Recovery context retained. Restore direct, manually restart Codex, and confirm a working direct response before Quit."
-    }
-    var quitGuidance: String {
-        if controller.recoveryContext != nil, controller.desktopConfirmation != .confirmedDirect,
-           controller.ownedRouter == nil, controller.canConfirmDirectResponse {
-            return "Closing this idle app does not confirm that Codex has reloaded its settings."
-        }
-        return "After possible routed use, restore direct and confirm a direct response before Stop or Quit. Closing this window keeps the app and owned router running."
-    }
-    static func refreshInterval(windowVisible: Bool) -> UInt64 { windowVisible ? 2 : 5 }
-}
-
 struct ControlsDisclosureState {
     var advancedExpanded = false
     var setupExpanded = false
@@ -131,7 +24,6 @@ struct ControlsDisclosureState {
     @State private var setupNavigation: SetupNavigation?
     @State private var assignmentProject: Inspection.Entry?
     @State private var editingProjectID: String?
-    @State private var showActivationNotice = false
     @State private var disclosures = ControlsDisclosureState()
     @State private var pendingRoutingMode: ProjectRoutingMode?
     @State private var lastNavigatedRequestID: UUID?
@@ -266,7 +158,10 @@ struct ControlsDisclosureState {
                                 }.frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
-                        if destination == .overview { routingSection }
+                        if destination == .overview {
+                            RouterOverviewView(controller: controller, pendingRoutingMode: $pendingRoutingMode,
+                                showSetup: { navigate(to: .setup) }, showRecovery: { navigate(to: .recovery) })
+                        }
                         if destination == .projects { ProjectListView(controller: controller, state: $projectListState, editingProjectID: editingProjectID,
                                         canOpenEditor: setupNavigation?.flow == nil, pendingRoutingMode: pendingRoutingMode) { project in
                             editingProjectID = project.id
@@ -303,87 +198,6 @@ struct ControlsDisclosureState {
         .sheet(isPresented: Binding(get: { assignmentProject != nil }, set: { if !$0 { assignmentProject = nil } }),
                onDismiss: { editingProjectID = nil }) {
             if let project = assignmentProject { ProjectAssignmentView(controller: controller, project: project) }
-        }
-        .alert("Activate routing for every chat using this provider?", isPresented: $showActivationNotice) {
-            Button("Cancel", role: .cancel) {}
-            Button("Activate") { Task { await controller.activate() } }
-        } message: {
-            Text("This changes the provider-wide setting. Identified projects without an override inherit the configured default account; unresolved project identity may block a request. Restart Codex manually after this initial activation and confirm a working routed response. The listener is still required while project routing is Off. Keep it running until direct recovery is confirmed.")
-        }
-    }
-    private var routingSection: some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("Project routing").textSelection(.enabled).font(.title2.bold())
-                    Spacer()
-                    if pendingRoutingMode != nil { ProgressView().controlSize(.small) }
-                    Text(display.routingState).textSelection(.enabled).font(.headline)
-                }
-                HStack {
-                    Text("Router: \(controller.ownedRouter == nil ? "Stopped" : "Running")").font(.headline).textSelection(.enabled)
-                    if controller.ownedRouter == nil { Button("Start router (routing Off)") { Task { await controller.start() } }.disabled(!controller.canStart) }
-                    else { Button("Stop owned router") { Task { await controller.stop() } }.disabled(!controller.canStop)
-                        .overlay { guidanceOutline(for: .stopRouter) }.id(QuitGuidance.Destination.stopRouter)
-                    }
-                }
-                guidanceText(for: .stopRouter)
-                if controller.ownedRouter != nil, let title = display.routingActionTitle {
-                    Button(title) {
-                        if case .known(let mode) = controller.projectRoutingStatus {
-                            let target: ProjectRoutingMode = mode == .on ? .off : .on
-                            pendingRoutingMode = target
-                            Task {
-                                await controller.setProjectRouting(target)
-                                pendingRoutingMode = nil
-                            }
-                        }
-                    }
-                    .disabled(controller.ownedRouter == nil ? !controller.canStart : !controller.canSetProjectRouting)
-                }
-                Text(display.globalAccount).textSelection(.enabled).font(.headline)
-                if let guidance = display.originalConnectionGuidance {
-                    Text(guidance).textSelection(.enabled).font(.caption).foregroundStyle(.secondary)
-                }
-                if accountSetup != nil {
-                    Button("Connection setup…") { navigate(to: .setup) }
-                    if let guidance = display.accountSetupGuidance { Text(guidance).textSelection(.enabled).foregroundStyle(.orange) }
-                    if controller.inspection?.configuration.mode == "accounts" {
-                        Text("Saved choices do not confirm key access or a working service reply.").textSelection(.enabled).font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                if controller.inspection?.configuration.mode == "legacy" {
-                    Text("Uses the caller's existing credential; aliases do not select separate accounts.").textSelection(.enabled)
-                }
-                Text("Off suspends project overrides. Codex still uses the router listener until direct settings are restored and verified.").textSelection(.enabled)
-                    .font(.caption).foregroundStyle(.secondary)
-                if let guidance = display.assignmentGuidance {
-                    Text(guidance).textSelection(.enabled).foregroundStyle(.orange)
-                }
-                if let error = controller.routingModeError {
-                    Text(error).textSelection(.enabled).foregroundStyle(.orange)
-                    Text("Refresh to check routing mode before changing it again.").textSelection(.enabled).font(.caption)
-                }
-                if let guidance = display.recoveryGuidance {
-                    Text(guidance).textSelection(.enabled).foregroundStyle(.orange)
-                }
-                if controller.needsManualListenerCleanup {
-                    Text("An external listener requires manual inspection and cleanup. This app cannot adopt or stop it. See the companion recovery instructions.").textSelection(.enabled).foregroundStyle(.orange)
-                }
-                if controller.mutationRequiresReconciliation {
-                    Text("A provider operation must finish and be reconciled before further controls. Keep the app open and refresh.").textSelection(.enabled).foregroundStyle(.orange)
-                }
-                if let error = controller.error {
-                    Text(error).foregroundStyle(.red).textSelection(.enabled)
-                    Text("Refresh to recheck current evidence. For setup errors select an existing private configuration or installed Node 24. Preserve recovery files when recovery is blocked.").textSelection(.enabled).font(.caption)
-                }
-                if display.recoveryGuidance != nil || controller.needsManualListenerCleanup || controller.mutationRequiresReconciliation {
-                    Button("Show recovery controls") {
-                        let request = navigation.beginRequest()
-                        navigation.present(request)
-                    }
-                }
-            }.frame(maxWidth: .infinity, alignment: .leading)
         }
     }
     private var advancedContents: some View {
@@ -422,7 +236,6 @@ struct ControlsDisclosureState {
             .overlay { guidanceOutline(for: .status) }
             .id(QuitGuidance.Destination.status)
             VStack(alignment: .leading, spacing: 8) {
-                Button("Activate for provider…") { showActivationNotice = true }.disabled(!controller.canActivate)
                 Button("Restore direct") { Task { await controller.restoreDirect() } }.disabled(!controller.canRestoreDirect)
                     .overlay { guidanceOutline(for: .restoreDirect) }
                     .id(QuitGuidance.Destination.restoreDirect)
