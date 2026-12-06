@@ -43,7 +43,7 @@ import CompanionCore
                 let explanatory = notice.kind == .notRunning || notice.kind == .routingOff
                 Text(notice.kind == .defaultDifference
                      ? "Saved and running default connections differ. \(notice.text)" : notice.text).textSelection(.enabled)
-                    .font(.callout).foregroundStyle(explanatory ? Color.secondary : Color.primary)
+                    .font(.callout).foregroundStyle(explanatory ? CompanionStyle.secondaryText : Color.primary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let hidden = presentation.hiddenAttentionText(state: state) {
@@ -92,11 +92,11 @@ import CompanionCore
                 }
                 Spacer(minLength: 8)
                 if section.kind != .noActive || !state.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Text(section.countText).textSelection(.enabled).font(.caption).foregroundStyle(.secondary)
+                    Text(section.countText).textSelection(.enabled).font(.caption).foregroundStyle(CompanionStyle.secondaryText)
                 }
             }
             if let subtitle = section.subtitle {
-                Text(subtitle).textSelection(.enabled).font(.caption).foregroundStyle(.secondary)
+                Text(subtitle).textSelection(.enabled).font(.caption).foregroundStyle(CompanionStyle.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             ForEach(section.notices, id: \.kind) { notice in
@@ -137,7 +137,7 @@ import CompanionCore
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(name).textSelection(.enabled).fontWeight(.medium).fixedSize(horizontal: false, vertical: true)
-                    Text(row.accountText).textSelection(.enabled).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(row.accountText).textSelection(.enabled).foregroundStyle(CompanionStyle.secondaryText).fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 HStack(spacing: 10) {
@@ -163,10 +163,10 @@ import CompanionCore
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let status = row.chatStatusText {
-                Text(status).textSelection(.enabled).font(.caption).foregroundStyle(.secondary)
+                Text(status).textSelection(.enabled).font(.caption).foregroundStyle(CompanionStyle.secondaryText)
             }
             if let notice = row.placementNotice {
-                Text(notice).textSelection(.enabled).font(.caption).foregroundStyle(.secondary)
+                Text(notice).textSelection(.enabled).font(.caption).foregroundStyle(CompanionStyle.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if isDisclosed {
@@ -176,7 +176,7 @@ import CompanionCore
                     if row.runningStatus == .matching { Text("Saved and running assignments match.") }
                     if row.runningStatus == .unconfirmed { Text("Running assignment unconfirmed.") }
                 }
-                .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                .font(.caption).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
             }
         }

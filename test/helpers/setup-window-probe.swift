@@ -26,6 +26,14 @@ func nodes() -> [AXUIElement] {
 func named(_ text: String) -> AXUIElement? {
     nodes().first { node in [kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute].contains { value(node, $0) as? String == text } }
 }
+func identified(_ identifier: String) -> AXUIElement? {
+    nodes().first { value($0, kAXIdentifierAttribute) as? String == identifier }
+}
+func press(_ identifier: String) {
+    let control = waitFor("setup-control-missing-" + identifier) { identified(identifier) }
+    guard value(control, kAXEnabledAttribute) as? Bool == true,
+          AXUIElementPerformAction(control, kAXPressAction as CFString) == .success else { fail("setup-control-action-failed-" + identifier) }
+}
 func waitFor(_ marker: String, _ lookup: () -> AXUIElement?) -> AXUIElement {
     let deadline = Date().addingTimeInterval(3)
     repeat {
@@ -38,16 +46,29 @@ func waitFor(_ marker: String, _ lookup: () -> AXUIElement?) -> AXUIElement {
 }
 switch CommandLine.arguments[2] {
 case "welcome":
-    _ = waitFor("setup-welcome-missing") { named("Welcome to Codex Project Router") }
-    _ = waitFor("setup-create-missing") { named("Create a new setup") }
-    _ = waitFor("setup-browse-missing") { named("Browse projects") }
+    _ = waitFor("setup-welcome-missing") { identified("entry-welcome") }
+    _ = waitFor("setup-create-missing") { identified("entry-create") }
+    _ = waitFor("setup-browse-missing") { identified("entry-browse") }
+    _ = waitFor("setup-welcome-purpose-missing") { named("Choose a different API connection for each Codex project.") }
     print("setup-native-clean-welcome-pass")
 case "ready":
-    _ = waitFor("setup-everyday-default-missing") { named("Default account: Synthetic default") }
-    _ = waitFor("setup-everyday-stopped-missing") { named("Router: Stopped") }
-    let start = waitFor("setup-everyday-start-missing") { named("Start router (routing Off)") }
+    _ = waitFor("setup-everyday-default-missing") { named("Default connection: Synthetic default") }
+    _ = waitFor("setup-everyday-stopped-missing") { named("Router not running") }
+    let start = waitFor("setup-everyday-start-missing") { identified("overview-start") }
     guard value(start, kAXEnabledAttribute) as? Bool == true else { fail("setup-everyday-start-disabled") }
-    _ = waitFor("setup-everyday-add-missing") { named("Add account…") }
+    press("companion-setup")
+    _ = waitFor("setup-add-missing") { identified("setup-add-connection") }
+    _ = waitFor("setup-default-choice-missing") { identified("setup-choose-default") }
+    press("companion-overview")
+    _ = waitFor("setup-return-start-missing") { identified("overview-start") }
     print("setup-native-ready-controls-pass")
+case "missing":
+    _ = waitFor("setup-missing-guidance-missing") { identified("entry-missing") }
+    _ = waitFor("setup-missing-title-missing") { named("Saved setup not found") }
+    _ = waitFor("setup-missing-open-missing") { identified("entry-open") }
+    press("entry-recheck")
+    _ = waitFor("setup-missing-after-recheck") { identified("entry-missing") }
+    guard identified("overview-start") == nil else { fail("setup-missing-must-not-offer-start") }
+    print("setup-native-remembered-missing-pass")
 default: fail("setup-window-invalid-mode")
 }

@@ -71,7 +71,7 @@ struct AccountSetupPresentation {
         VStack(alignment: .leading, spacing: 12) {
             CompanionTaskHeader(title: taskTitle)
             Text("Step \((flow.steps.firstIndex(of: flow.step) ?? 0) + 1) of \(flow.steps.count): \(progressName)")
-                .font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                .font(.callout).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
                 .accessibilityIdentifier("setup-progress")
             Divider()
             ScrollViewReader { proxy in
@@ -138,7 +138,7 @@ struct AccountSetupPresentation {
     private var codexKeyStep: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Codex already sends an API key when it connects. Choose the saved key it uses so the companion can accept those requests. You will choose the key for your project connection separately. You can use the same key for both.").textSelection(.enabled)
-            Text("This choice does not change Codex's sign-in settings or choose the connection used for your projects.").font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+            Text("This choice does not change Codex's sign-in settings or choose the connection used for your projects.").font(.callout).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
             Button("Find the saved key Codex uses") { findCodexKey() }
                 .accessibilityIdentifier("codex-find-key").disabled(suggestionBusy)
             if suggestionBusy { ProgressView("Checking the saved connection…").controlSize(.small) }
@@ -162,7 +162,7 @@ struct AccountSetupPresentation {
                 flow.confirmCodexKey(reference); suggestionFeedback = "Key confirmed for Codex's connection."
             }.id("codex-key-picker")
             Text("If no matching key is saved, correct Codex's custom API provider authentication first. You can save your progress and finish later.")
-                .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                .font(.caption).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
         }
     }
     private func detailsStep(_ id: String) -> some View {
@@ -176,7 +176,7 @@ struct AccountSetupPresentation {
             if invalidField == .name, let localError {
                 Text(localError).font(.callout).textSelection(.enabled).accessibilityIdentifier("setup-name-error")
             }
-            Text("For example, Work or Personal. You will use this name when assigning a connection to a project.").font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+            Text("For example, Work or Personal. You will use this name when assigning a connection to a project.").font(.caption).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
             Text("API address").font(.headline).textSelection(.enabled)
             TextField("https://api.example.com/v1", text: accountBinding(id, \.upstreamBaseUrl))
                 .accessibilityIdentifier("setup-api-address").accessibilityLabel("API address")
@@ -185,13 +185,13 @@ struct AccountSetupPresentation {
             if invalidField == .address, let localError {
                 Text(localError).font(.callout).textSelection(.enabled).accessibilityIdentifier("setup-address-error")
             }
-            Text("The API address supplied by your provider, including any ending such as /v1.").font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+            Text("The API address supplied by your provider, including any ending such as /v1.").font(.caption).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
         }.textFieldStyle(.roundedBorder)
     }
     @ViewBuilder private func keyStep(_ id: String) -> some View {
         if let current = account(id) {
             VStack(alignment: .leading, spacing: 12) {
-                Text(current.upstreamBaseUrl).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                Text(current.upstreamBaseUrl).font(.callout).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
                 Text("API key method").font(.headline).textSelection(.enabled)
                 HStack(spacing: 16) {
                     keyMethodRadio("Use a saved key", method: .savedItem, id: id)
@@ -207,7 +207,7 @@ struct AccountSetupPresentation {
                             .id("key-location-feedback")
                     }
                     if flow.form.nativeAccountID == id, let reference = account(id)?.credential {
-                        Text("Save in Keychain: \(reference.keychainPath)").font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                        Text("Save in Keychain: \(reference.keychainPath)").font(.caption).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
                     }
                     DisclosureGroup("Advanced — where to save this key", isExpanded: $locationExpanded) {
                         VStack(alignment: .leading, spacing: 6) {
@@ -237,7 +237,7 @@ struct AccountSetupPresentation {
             if let reference = current.credential {
                 Text("Chosen API key").font(.headline).textSelection(.enabled)
                 SavedKeyDetails(reference: reference)
-            } else { Text("No API key chosen yet").font(.callout).foregroundStyle(.secondary).textSelection(.enabled) }
+            } else { Text("No API key chosen yet").font(.callout).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled) }
             if let original = flow.form.incomingSelection, flow.form.incomingConfirmed || !flow.form.needsIncomingChoice {
                 Button("Use Codex's confirmed key for \(current.displayName)") {
                     chooseAccountKey(original, id: current.id)
@@ -279,7 +279,7 @@ struct AccountSetupPresentation {
             let defaultID = flow.form.defaultIsPreserved ? flow.form.preview.defaultAccountId : flow.form.defaultSelection
             reviewHeading("Default connection: \(flow.form.defaultAccounts.first { $0.id == defaultID }?.displayName ?? "Select a default connection")", edit: flow.form.offersDefaultChoice ? .defaultAccount : nil)
             Text("Save location: \(flow.form.preview.context.configPath)").font(.caption).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-            Text("Choosing a saved key checks its identifying details. It does not read the key or prove that your provider will accept it.").font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+            Text("Choosing a saved key checks its identifying details. It does not read the key or prove that your provider will accept it.").font(.caption).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
             if flow.form.isImport { preservedBindings }
         }
     }
@@ -310,11 +310,11 @@ struct AccountSetupPresentation {
                 }
             }
             Text(display.guidance).font(.caption).textSelection(.enabled)
-                .foregroundStyle(display.canSave || setup.state == .saved ? Color.secondary : Color.orange)
+                .foregroundStyle(display.canSave || setup.state == .saved ? CompanionStyle.secondaryText : Color.primary)
                 .fixedSize(horizontal: false, vertical: true)
             if !display.canSave, setup.state == .ready, let onShowRecovery {
                 Button("Show safe recovery steps", action: onShowRecovery).accessibilityIdentifier("setup-show-recovery")
-                Text("Your choices stay here. Leaving the guide clears any pasted key, so you will need to enter it again.").font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                Text("Your choices stay here. Leaving the guide clears any pasted key, so you will need to enter it again.").font(.caption).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
             }
             HStack {
                 Button(setup.state == .saved ? "Done" : "Close") { flow.clearSecret(); onClose() }

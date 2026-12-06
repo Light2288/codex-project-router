@@ -30,12 +30,12 @@ import CompanionCore
                     }
                     CompanionNotice(title: "Check the connection before stopping", detail: "A missing setup does not tell us which connection Codex is using. Keep any saved recovery files.", kind: .warning)
                     HStack {
-                        Button("Open an existing setup…", action: openSetup).buttonStyle(.borderedProminent).disabled(!router.canSelectConfiguration)
-                        Button("Check again") { Task { await navigation.refreshEntry() } }
+                        Button("Open an existing setup…", action: openSetup).buttonStyle(.borderedProminent).disabled(!router.canSelectConfiguration).accessibilityIdentifier("entry-open")
+                        Button("Check again") { Task { await navigation.refreshEntry() } }.accessibilityIdentifier("entry-recheck")
                     }
                     if router.canSelectConfiguration, router.inspection?.provider.recoveryRequired == false {
-                        Button("Create a new setup") { Task { await navigation.beginNewSetup() } }
-                        Text("Create a separate setup only if you no longer need the missing one and no recovery steps remain.").font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                        Button("Create a new setup") { Task { await navigation.beginNewSetup() } }.accessibilityIdentifier("entry-create")
+                        Text("Create a separate setup only if you no longer need the missing one and no recovery steps remain.").font(.callout).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
                         Button("Choose a different save location…", action: chooseDestination)
                     }
                 case .resume:
@@ -43,26 +43,27 @@ import CompanionCore
                     Button("Resume setup") { Task { await navigation.resumeDraft() } }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
                     Button("Discard unfinished setup…", action: discard)
                     if navigation.isReady { Button("Keep using current setup") { navigation.showCurrentSetup() } }
-                    Button("Browse projects") { navigation.browseProjects() }
+                    Button("Browse projects") { navigation.browseProjects() }.accessibilityIdentifier("entry-browse")
                 default:
                     CompanionTaskHeader(title: "Welcome to Codex Project Router", detail: "Choose a different API connection for each Codex project.")
+                        .accessibilityIdentifier("entry-welcome")
                     Text("For example, use a work connection for work projects and a personal connection for others. A connection is a service's API address and key, saved with a name you recognise.")
                         .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                     CompanionNotice(title: "Before you begin", detail: "Codex must already work with a compatible custom API provider. A ChatGPT subscription sign-in alone cannot be used here. Setup saves your choices; you decide when to start routing.")
-                    Button("Create a new setup") { Task { await navigation.beginNewSetup() } }
+                    Button("Create a new setup") { Task { await navigation.beginNewSetup() } }.accessibilityIdentifier("entry-create")
                         .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
                     VStack(alignment: .leading, spacing: 7) {
                         Text("Already have a saved setup?").font(.headline).textSelection(.enabled)
-                        Text("Open its file to keep your existing connections and project assignments.").foregroundStyle(.secondary).textSelection(.enabled)
+                        Text("Open its file to keep your existing connections and project assignments.").foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
                         Button("Open an existing setup…", action: openSetup).disabled(!router.canSelectConfiguration)
                     }
                     Divider()
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Save location").font(.headline).textSelection(.enabled)
-                        Text("A private folder on this Mac is chosen for you. Choose another location only if you need to store the setup elsewhere.").foregroundStyle(.secondary).textSelection(.enabled)
+                        Text("A private folder on this Mac is chosen for you. Choose another location only if you need to store the setup elsewhere.").foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
                         Button("Choose a different save location…", action: chooseDestination).disabled(!router.canSelectConfiguration)
                     }
-                    Button("Browse projects") { navigation.browseProjects() }
+                    Button("Browse projects") { navigation.browseProjects() }.accessibilityIdentifier("entry-browse")
                 }
                 if let error = navigation.error { CompanionNotice(title: "Setup needs attention", detail: error, kind: .error) }
                 if let error = router.error {

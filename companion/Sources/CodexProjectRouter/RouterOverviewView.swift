@@ -30,14 +30,14 @@ import CompanionCore
                         }.disabled(!controller.canSetProjectRouting)
                     }
                     Text("On uses each project's saved connection. Off preserves those choices and uses the running default for every identified project. Codex still needs the router while routing is Off.")
-                        .foregroundStyle(.secondary).textSelection(.enabled)
+                        .foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
                     Text(display.globalAccount).fontWeight(.semibold).textSelection(.enabled)
                     if case .observed(let runtime) = controller.projectListRuntimeState,
                        let saved = controller.inspection?.configuration.defaultAccount,
                        saved.id != runtime.defaultAccount.id {
                         CompanionNotice(title: "The running default differs from the saved default", detail: "Running default: \(runtime.defaultAccount.displayName). Saved default: \(saved.displayName).")
                     }
-                    if let text = display.originalConnectionGuidance { Text(text).foregroundStyle(.secondary).textSelection(.enabled) }
+                    if let text = display.originalConnectionGuidance { Text(text).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled) }
                     if controller.inspection?.configuration.mode == "legacy" {
                         Text("This older setup uses Codex's existing key. Its project labels do not select separate connections.").textSelection(.enabled)
                     }
@@ -57,12 +57,12 @@ import CompanionCore
                     detail("Process ownership", display.ownership)
                     detail("Reply check", display.confirmation)
                     Text("Saved settings and a ready router do not prove that Codex reloaded its settings, the service accepted a key or billing succeeded.")
-                        .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                        .font(.caption).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
                 }.padding(.top, 8)
             }
             Button("Stop or return to the original connection…", action: showRecovery)
             Text("Closing this window keeps the app and its router running. Use Quit to close the app safely.")
-                .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                .font(.caption).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
         }
         .alert("Activate routing for every chat using this provider?", isPresented: $showActivationNotice) {
             Button("Cancel", role: .cancel) {}
@@ -107,7 +107,7 @@ import CompanionCore
     }
     private func detail(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(label).font(.caption).foregroundStyle(.secondary)
+            Text(label).font(.caption).foregroundStyle(CompanionStyle.secondaryText)
             Text(value)
         }.textSelection(.enabled)
     }

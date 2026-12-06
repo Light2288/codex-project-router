@@ -56,7 +56,7 @@ import CompanionCore
                                 .disabled(!controller.canConfirmDirectResponse).accessibilityIdentifier("recovery-confirm-direct")
                             if controller.ownedRouter == nil, controller.canConfirmDirectResponse {
                                 Text("No router is owned by this app. You may choose Quit to check the saved recovery information and close the idle app without confirming a reply. That does not confirm Codex has reloaded its settings.")
-                                    .foregroundStyle(.secondary).textSelection(.enabled)
+                                    .foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
                             }
                         }.frame(maxWidth: .infinity, alignment: .leading).padding(6)
                     }.id(QuitGuidance.Destination.directResponse)
@@ -77,7 +77,7 @@ import CompanionCore
                                 Text(outcome.portState == .empty ? "Its port is empty." : outcome.portState == .occupied ? "The port is occupied. Inspect the listener manually; the app will not stop it." : "The port state is unknown. Inspect it locally.").textSelection(.enabled)
                             }
                             Text("Use Quit to close the app after its safety check. Closing this window keeps the app and any owned router running.")
-                                .foregroundStyle(.secondary).textSelection(.enabled)
+                                .foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
                         }.frame(maxWidth: .infinity, alignment: .leading).padding(6)
                     }.id(QuitGuidance.Destination.stopRouter)
                     VStack(alignment: .leading, spacing: 10) {
@@ -145,7 +145,7 @@ import CompanionCore
     }
     private func path(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(label).font(.caption).foregroundStyle(.secondary)
+            Text(label).font(.caption).foregroundStyle(CompanionStyle.secondaryText)
             Text(value).font(.callout.monospaced()).fixedSize(horizontal: false, vertical: true)
         }.textSelection(.enabled)
     }

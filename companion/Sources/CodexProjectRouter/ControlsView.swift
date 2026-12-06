@@ -91,18 +91,21 @@ import CompanionCore
     private var everyday: some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("PROJECT ROUTER").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.vertical, 16)
+                Text("PROJECT ROUTER").font(.caption.weight(.semibold)).foregroundStyle(CompanionStyle.secondaryText).padding(.vertical, 16)
                 ForEach([CompanionDestination.overview, .projects, .setup]) { item in
                     Button { navigate(to: item) } label: {
                         Label(item.title, systemImage: item.symbol)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(10)
                             .background(destination == item ? Color.accentColor.opacity(0.14) : Color.clear, in: RoundedRectangle(cornerRadius: 7))
-                    }.buttonStyle(.plain).accessibilityIdentifier("companion-" + item.rawValue)
+                    }.buttonStyle(.plain).fontWeight(destination == item ? .semibold : .regular)
+                        .accessibilityValue(destination == item ? "Current section" : "")
+                        .accessibilityAddTraits(destination == item ? .isSelected : [])
+                        .accessibilityIdentifier("companion-" + item.rawValue)
                 }
                 Spacer()
                 Button { navigate(to: .recovery) } label: { Label("Recovery", systemImage: "arrow.uturn.backward.circle") }
                     .accessibilityIdentifier("companion-recovery")
-                Text("Closing this window keeps the app running.").font(.caption).foregroundStyle(.secondary).textSelection(.enabled).padding(.top, 8)
+                Text("Closing this window keeps the app running.").font(.caption).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled).padding(.top, 8)
             }.padding(14).frame(width: 150).background(Color(nsColor: .windowBackgroundColor))
             Divider()
             VStack(alignment: .leading, spacing: 16) {

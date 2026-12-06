@@ -3,6 +3,7 @@ import AppKit
 
 /// Branding supports orientation; system colours and controls retain status authority.
 enum CompanionStyle {
+    static let secondaryText = Color(nsColor: .labelColor).opacity(0.8)
     static let contentPadding: CGFloat = 24
     static let sectionSpacing: CGFloat = 20
 }
@@ -16,7 +17,7 @@ struct CompanionTaskHeader: View {
             Text(title).font(.largeTitle.weight(.semibold)).textSelection(.enabled)
                 .accessibilityAddTraits(.isHeader)
             if let detail {
-                Text(detail).font(.body).foregroundStyle(.secondary)
+                Text(detail).font(.body).foregroundStyle(CompanionStyle.secondaryText)
                     .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
@@ -48,7 +49,7 @@ struct CompanionNotice: View {
             Image(systemName: symbol).font(.title3).foregroundStyle(colour).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 5) {
                 Text(title).fontWeight(.semibold)
-                if let detail { Text(detail).foregroundStyle(.secondary) }
+                if let detail { Text(detail).foregroundStyle(CompanionStyle.secondaryText) }
             }.textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(14)

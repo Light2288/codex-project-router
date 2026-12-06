@@ -767,7 +767,23 @@ test('native clean signed app displays welcome in an isolated home', {timeout:60
   await assert.rejects(stat(join(home,'.codex-project-router/config.json')),{code:'ENOENT'});
   assert.equal(await readFile(providerPath,'utf8'),provider);
   await lifecycle.stop(native);
-  t.diagnostic('Signed relocated app: external native AX observed clean welcome; unchanged selection/provider, no configuration, synthetic lock owned and child reaped under live-home/checkout/network denial.');
+  // A remembered file may disappear between launches. Inspection and Check again
+  // must preserve that selection without recreating the setup or claiming recovery.
+  const missingConfig = join(home,'missing-setup','config.json');
+  await writeFile(join(store,'state.json'),JSON.stringify({schemaVersion:1,selectedConfigurationPath:missingConfig}),{mode:0o600});
+  const missing = await launchObservedNative({lifecycle,cwd:dir,env,deadline:Date.now()+20_000,launch(){
+    const tracked = lifecycle.start('/usr/bin/sandbox-exec',['-f',profile,join(app,'Contents/MacOS/CodexProjectRouter')],{cwd:dir,env});
+    tracked.child.stdin.end(); return tracked;
+  }});
+  const missingObservation = await run('/usr/bin/swift',[probe,String(missing.child.pid),'missing'],{cwd:dir,env,timeout:10_000,maxBuffer:8192});
+  assert.equal(missingObservation.stdout,'setup-native-remembered-missing-pass\n'); assert.equal(missingObservation.stderr,'');
+  const {stdout:missingLocks} = await run('/usr/sbin/lsof',['-a','-p',String(missing.child.pid),'-Fn'],{timeout:5000});
+  assert.ok(missingLocks.split('\n').includes('n'+join(store,'instance.lock')));
+  assert.equal(JSON.parse(await readFile(join(store,'state.json'),'utf8')).selectedConfigurationPath,missingConfig);
+  await assert.rejects(stat(missingConfig),{code:'ENOENT'});
+  assert.equal(await readFile(providerPath,'utf8'),provider);
+  await lifecycle.stop(missing);
+  t.diagnostic('Signed relocated app: external native AX observed clean welcome then remembered-missing guidance and Check again; unchanged selection/provider, no configuration recreation, exact synthetic locks owned and children reaped under live-home/checkout/network denial.');
 });
 
 test('relocated signed app runs bundled inspection and synthetic lifecycle without GUI PATH', {timeout:120_000}, async t => {
@@ -1046,7 +1062,7 @@ test('native relocated app and bundled controls work with checkout reads denied 
   const {stdout:readyLocks} = await run('/usr/sbin/lsof',['-a','-p',String(readyNative.child.pid),'-Fn'],{cwd:dir,env,timeout:5000});
   assert.ok(readyLocks.split('\n').includes('n'+join(store,'instance.lock')));
   assert.equal(await readFile(providerPath,'utf8'),original);
-  t.diagnostic('The ready synthetic setup relaunched as its own observed native window with named default, Stopped, enabled Start and Add account controls; synthetic instance.lock ownership was independently verified.');
+  t.diagnostic('The ready synthetic setup relaunched as its own observed native window with named default, stopped status and enabled Start; native navigation reached connection/default setup and returned to Overview; synthetic instance.lock ownership was independently verified.');
   const before = await bridge({action:'inspect',configPath});
   assert.equal(before.configuration.mode,'accounts'); assert.equal(before.configuration.setupState,'ready');
   assert.equal(before.configuration.defaultAccount.displayName,'Synthetic default');

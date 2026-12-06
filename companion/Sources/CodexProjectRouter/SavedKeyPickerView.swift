@@ -26,12 +26,12 @@ import Security
             VStack(alignment: .leading, spacing: 10) {
                 Text("Saved API keys").font(.headline).textSelection(.enabled)
                 Text("Service and Account are Keychain item names, separate from your connection name or API address.")
-                    .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                    .font(.caption).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
                 Button("Find saved keys") { findKeys() }
                     .accessibilityIdentifier("keychain-lookup").disabled(busy)
                 if busy { ProgressView().controlSize(.small).accessibilityLabel("Looking for saved keys") }
                 Text(scope.map { "Searching: \($0)" } ?? (location.isEmpty ? "Search location: default user Keychain" : "Search location: \(location)"))
-                    .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                    .font(.caption).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
                 SetupFeedbackText(message: feedback, identifier: "keychain-feedback", revision: feedbackVersion, isError: failed)
                     .id("keychain-feedback")
                 ForEach(Array(references.enumerated()), id: \.element) { index, reference in
@@ -53,7 +53,7 @@ import Security
                         Text("Other Keychain location (optional)").textSelection(.enabled)
                         TextField("Default user Keychain", text: $location).accessibilityIdentifier("keychain-path-filter")
                         Text("Use the full path to another supported user-owned Keychain file. This does not change your Mac's default Keychain or search list.")
-                            .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                            .font(.caption).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
                     }.textFieldStyle(.roundedBorder).padding(.top, 6)
                 }
             }
@@ -146,7 +146,8 @@ struct SavedKeyDetails: View {
     }
     func updateNSView(_ field: NSTextField, context: Context) {
         if field.stringValue != message { field.stringValue = message }
-        field.textColor = isError ? .systemRed : .secondaryLabelColor
+        field.textColor = .labelColor
+        field.font = .systemFont(ofSize: NSFont.systemFontSize, weight: isError ? .semibold : .regular)
         field.setAccessibilityIdentifier(identifier)
         field.cell?.setAccessibilityIdentifier(identifier)
         let needsFocus = revision > 0 && context.coordinator.revision != revision

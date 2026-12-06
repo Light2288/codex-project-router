@@ -137,9 +137,9 @@ enum AssignmentSelection: Hashable {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     Text(display.savedText).font(.headline).textSelection(.enabled)
-                    Text(display.runningText).foregroundStyle(.secondary).textSelection(.enabled)
+                    Text(display.runningText).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
                     Text("Off suspends project overrides and uses the running default. Saving never changes On/Off.")
-                        .font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                        .font(.callout).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
                     GroupBox {
                         VStack(alignment: .leading, spacing: 10) {
                             if editor.selection == .missingTarget {
@@ -160,10 +160,10 @@ enum AssignmentSelection: Hashable {
                     } label: { Text("Connection for this project").font(.headline).textSelection(.enabled) }
                     .disabled(controller.busy || controller.assignmentRequiresReconciliation)
                     Text("Use default follows your default connection when it changes. Choosing a connection by name keeps that specific choice for this project.")
-                        .font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                        .font(.callout).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
                     if let warning = display.warning { CompanionNotice(title: "Check this assignment", detail: warning, kind: .warning) }
                     if let error = controller.assignmentError { CompanionNotice(title: "Assignment could not be saved", detail: error, kind: .error) }
-                    if let reason = display.disabledReason { Text(reason).font(.callout).foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
+                    if let reason = display.disabledReason { Text(reason).font(.callout).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
                     DisclosureGroup("Details", isExpanded: $advanced) {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Project ID: \(project.id)")

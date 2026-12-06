@@ -31,7 +31,7 @@ import CompanionCore
                                 .accessibilityIdentifier("setup-choose-default")
                         }
                         Text("Projects without a different connection assigned use the default. Adding a connection keeps your current default and project assignments.")
-                            .font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                            .font(.callout).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
                     } else if router.selectedConfiguration != nil, router.inspection?.configuration.state != "missing" {
                         Button("Import saved connections…") { Task { await navigation.beginAccountSetup(.importConfiguration) } }
                             .buttonStyle(.borderedProminent).accessibilityIdentifier("setup-import")
@@ -49,7 +49,7 @@ import CompanionCore
                         .font(.callout.monospaced()).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                     Button("Open another setup…", action: openSetup).disabled(!router.canSelectConfiguration)
                     Text("The file stays in its private location on this Mac. Opening a setup never starts the router or changes Codex's connection.")
-                        .font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                        .font(.callout).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(8)
             } label: { Text("Saved setup file").font(.headline).textSelection(.enabled) }
             if missingRuntime {
@@ -60,7 +60,7 @@ import CompanionCore
                 VStack(alignment: .leading, spacing: 12) {
                     if !missingRuntime { runtimeChoice }
                     Text("Configuration formats and Keychain references stay compatible with your existing setup. For unsafe files or unfinished operations, follow the recovery steps before changing anything.")
-                        .font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                        .font(.callout).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
                 }.padding(.top, 10)
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
