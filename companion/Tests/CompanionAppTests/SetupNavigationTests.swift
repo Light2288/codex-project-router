@@ -22,6 +22,62 @@ import Security
         navigation = nil; setup = nil; router = nil; store = nil; backend = nil
         try FileManager.default.removeItem(at: root)
     }
+    func testInitialInspectionNeverShowsWelcomeBeforeEvidence() async throws {
+        XCTAssertEqual(String(describing: navigation.presentation), "checking")
+        backend.ready = true
+        await router.selectConfiguration(backend.config)
+        backend.holdInspection = true
+        let pending = Task { await navigation.refreshEntry() }
+        for _ in 0..<1000 { if backend.inspectionWaiter != nil { break }; await Task.yield() }
+        XCTAssertNotNil(backend.inspectionWaiter)
+        XCTAssertEqual(String(describing: navigation.presentation), "checking")
+        XCTAssertEqual(backend.starts, 0); XCTAssertEqual(backend.controls, 0)
+        backend.releaseInspection(); await pending.value
+        XCTAssertEqual(navigation.presentation, .everyday)
+    }
+    func testRememberedMissingIsDistinctFromUnavailableAndRecovery() async throws {
+        await router.selectConfiguration(backend.config)
+        let selection = router.selectedConfiguration
+        backend.configurationState = "missing"
+        await navigation.refreshEntry()
+        XCTAssertEqual(String(describing: navigation.presentation), "missingSetup")
+        XCTAssertEqual(router.selectedConfiguration, selection)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: backend.config.path))
+        backend.configurationState = "unavailable"
+        await navigation.refreshEntry()
+        XCTAssertEqual(navigation.presentation, .needsAttention)
+        backend.configurationState = "missing"; backend.recovery = true
+        await navigation.refreshEntry()
+        XCTAssertEqual(navigation.presentation, .needsAttention)
+        XCTAssertEqual(backend.starts, 0); XCTAssertEqual(backend.controls, 0)
+    }
+    func testLateEntryCannotReplaceChosenTaskOrClosedWindow() async throws {
+        backend.ready = true
+        await router.selectConfiguration(backend.config)
+        backend.holdInspection = true
+        let pending = Task { await navigation.refreshEntry() }
+        for _ in 0..<1000 { if backend.inspectionWaiter != nil { break }; await Task.yield() }
+        XCTAssertNotNil(backend.inspectionWaiter)
+        navigation.browseProjects()
+        backend.releaseInspection(); await pending.value
+        XCTAssertEqual(navigation.presentation, .projects)
+        XCTAssertEqual(backend.starts, 0); XCTAssertEqual(backend.controls, 0)
+        navigation.cancelPendingNavigation()
+        XCTAssertNil(navigation.flow)
+    }
+    func testSupersededEntryPreviewCannotReplaceReadyDestination() async throws {
+        await router.selectConfiguration(backend.config)
+        backend.holdPreview = true
+        let older = Task { await navigation.refreshEntry() }
+        for _ in 0..<1000 { if backend.previewWaiter != nil { break }; await Task.yield() }
+        XCTAssertNotNil(backend.previewWaiter)
+        backend.ready = true
+        await navigation.refreshEntry()
+        XCTAssertEqual(navigation.presentation, .everyday)
+        backend.releasePreview(); await older.value
+        XCTAssertEqual(navigation.presentation, .everyday)
+        XCTAssertNil(navigation.flow)
+    }
     func testCleanEntryAndReadOnlyProjectsNeverStartOrSelect() async throws {
         await navigation.refreshEntry()
         XCTAssertEqual(navigation.presentation, .welcome, navigation.error ?? "No error")
@@ -367,6 +423,10 @@ import Security
     let config: URL, home: URL
     var ready = false, recovery = false, kind = "accounts", starts = 0, controls = 0
     var inspectionError: CompanionError?
+    var configurationState: String?
+    var holdInspection = false
+    var inspectionWaiter: CheckedContinuation<Void, Never>?
+    func releaseInspection() { holdInspection = false; inspectionWaiter?.resume(); inspectionWaiter = nil }
     var allowStart = false, running = false, stops = 0
     var process: NavigationProcess?
     var savedPreview: SetupPreview?
@@ -388,11 +448,12 @@ import Security
         return .init(context: .init(configPath: configPath.path, codexHome: home.path, providerId: "synthetic", listenPort: 43123), configurationRevision: String(repeating: "a", count: 64), setupState: ready ? "ready" : "required", sourceKind: configPath == config ? kind : "missing", accounts: ready ? [a] : [], routeAccounts: [:], incomingCredential: ready ? ref : nil, defaultAccountId: ready ? a.id : nil, incomingHint: .init(service: "synthetic", account: "original"), originalDirect: a)
     }
     func inspect(configPath: URL?, browseHome: URL) async throws -> Inspection {
+        if holdInspection { await withCheckedContinuation { inspectionWaiter = $0 } }
         if let inspectionError { throw inspectionError }
         if let savedPreview, savedPreview.context.configPath == configPath?.path {
             return .init(configuration: .init(state: "valid", path: configPath?.path, mode: "accounts", setupState: "ready"), context: savedPreview.context, revision: "saved", provider: .init(state: "direct", recoveryRequired: false, proxyReady: false, recordPhase: "none"), catalog: .init(state: "ready", entries: []))
         }
-        return .init(configuration: .init(state: configPath == nil || configPath != config ? "missing" : "valid", path: configPath?.path, mode: kind, setupState: ready ? "ready" : "required", defaultAccount: ready ? .init(id: "11111111-1111-4111-8111-111111111111", displayName: "Original") : nil), context: configPath == config ? .init(configPath: config.path, codexHome: home.path, providerId: "synthetic", listenPort: 43123) : nil, revision: "synthetic", provider: .init(state: "direct", recoveryRequired: recovery, proxyReady: running, recordPhase: "none"), catalog: .init(state: "ready", entries: []))
+        return .init(configuration: .init(state: configurationState ?? (configPath == nil || configPath != config ? "missing" : "valid"), path: configPath?.path, mode: kind, setupState: ready ? "ready" : "required", defaultAccount: ready ? .init(id: "11111111-1111-4111-8111-111111111111", displayName: "Original") : nil), context: configPath == config ? .init(configPath: config.path, codexHome: home.path, providerId: "synthetic", listenPort: 43123) : nil, revision: "synthetic", provider: .init(state: "direct", recoveryRequired: recovery, proxyReady: running, recordPhase: "none"), catalog: .init(state: "ready", entries: []))
     }
     func commitSetup(_ change: SetupChange, context: ActivationContext, revision: String, operationID: String) async throws -> SetupCommitResult {
         var p = try await previewSetup(configPath: URL(fileURLWithPath: context.configPath), browseHome: home)

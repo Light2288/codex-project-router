@@ -4,9 +4,9 @@ import Observation
 
 /// Owns non-secret progress independently of the selected, runnable configuration.
 @MainActor @Observable final class SetupNavigation {
-    enum Presentation: Equatable { case welcome, resume, guide, projects, everyday, needsAttention }
+    enum Presentation: Equatable { case checking, welcome, resume, guide, projects, everyday, missingSetup, needsAttention }
     enum CloseDecision { case save, discard, keepWorking }
-    private(set) var presentation: Presentation = .welcome
+    private(set) var presentation: Presentation = .checking
     private(set) var flow: AccountSetupFlow?
     private(set) var destination: URL?
     private(set) var draft: SetupDraft?
@@ -17,6 +17,7 @@ import Observation
     private let workspace: SetupWorkspaceStore
     private let decideClose: @MainActor () async -> CloseDecision
     private var generation = 0
+    private var entrySequence = 0
     private var draftID = UUID()
     private var closeTask: Task<Bool, Never>?
     private var saving = false
@@ -35,12 +36,15 @@ import Observation
             ["invalid", "unavailable"].contains(router.inspection?.configuration.state ?? "")
     }
     func refreshEntry() async {
+        entrySequence += 1
+        let sequence = entrySequence
         let request = generation
+        func isCurrent() -> Bool { request == generation && sequence == entrySequence }
         await router.refreshAndWait()
-        guard request == generation, !saving else { return }
+        guard isCurrent(), !saving else { return }
         if operationalAttention {
             if router.uncertainSetupOperationID != nil || router.configurationLockRequiresResolution { await setup.refresh() }
-            guard request == generation else { return }
+            guard isCurrent() else { return }
             presentation = .needsAttention; return
         }
         do {
@@ -49,7 +53,7 @@ import Observation
                 guard let destination = stored.destination else { throw CompanionError.privateState }
                 // Re-read the exact destination before offering a new-key draft again.
                 await setup.refresh(configuration: URL(fileURLWithPath: destination))
-                guard request == generation else { return }
+                guard isCurrent() else { return }
                 if setup.state == .recoveryRequired || setup.state == .uncertain {
                     presentation = .needsAttention; return
                 }
@@ -65,9 +69,14 @@ import Observation
             if flow != nil { presentation = .guide; return }
             if isReady { presentation = .everyday }
             else if let selected = router.selectedConfiguration, router.inspection?.configuration.state == "valid" {
-                await openGuide(configuration: selected, intent: nil, request: request)
-            } else if router.selectedConfiguration != nil {
-                error = "The selected configuration is missing. Review recovery information or explicitly create a new setup."
+                await openGuide(configuration: selected, intent: nil, request: request, entryRequest: sequence)
+            } else if router.selectedConfiguration != nil, router.inspection?.configuration.state == "missing" {
+                error = nil
+                presentation = .missingSetup
+            } else if router.error == CompanionError.nodeUnavailable.rawValue, router.selectedConfiguration == nil {
+                presentation = .welcome
+            } else if router.error != nil || router.selectedConfiguration != nil {
+                error = router.error
                 presentation = .needsAttention
             } else { presentation = .welcome }
         } catch { self.error = error.localizedDescription; presentation = .needsAttention }
@@ -113,9 +122,9 @@ import Observation
             await openGuide(configuration: selected, intent: intent, request: request)
         } catch { self.error = error.localizedDescription; presentation = .needsAttention }
     }
-    private func openGuide(configuration: URL, intent: AccountSetupIntent?, request: Int) async {
+    private func openGuide(configuration: URL, intent: AccountSetupIntent?, request: Int, entryRequest: Int? = nil) async {
         await setup.refresh(configuration: configuration)
-        guard request == generation else { return }
+        guard request == generation, entryRequest == nil || entryRequest == entrySequence else { return }
         guard setup.state == .ready, let preview = setup.preview else {
             error = setup.error; presentation = .needsAttention; return
         }
@@ -193,8 +202,16 @@ import Observation
     func showDraftConflict() { presentation = .resume }
     func showGuide() { if flow != nil { presentation = .guide } }
     func showOperationalGuidance() { presentation = .needsAttention }
-    func browseProjects() { presentation = .projects }
-    func showCurrentSetup() { presentation = flow != nil ? .guide : isReady ? .everyday : (draft == nil ? .welcome : .resume) }
+    func browseProjects() { generation += 1; presentation = .projects }
+    func showCurrentSetup() {
+        generation += 1
+        if flow != nil { presentation = .guide }
+        else if operationalAttention { presentation = .needsAttention }
+        else if isReady { presentation = .everyday }
+        else if draft != nil { presentation = .resume }
+        else if router.selectedConfiguration != nil, router.inspection?.configuration.state == "missing" { presentation = .missingSetup }
+        else { presentation = .welcome }
+    }
     func requestClose() async -> Bool {
         if let closeTask { return await closeTask.value }
         let task = Task { await self.resolveClose() }; closeTask = task

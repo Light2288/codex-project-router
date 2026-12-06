@@ -13,7 +13,7 @@ import ApplicationServices
             await controller.refresh()
             var opened = false
             let host = NativeProjectHost(ScrollView {
-                ProjectListView(controller: controller, editingProjectID: nil, canOpenEditor: true) { _ in opened = true }.padding(20)
+                ProjectListFixtureView(controller: controller, editingProjectID: nil, canOpenEditor: true) { _ in opened = true }.padding(20)
             })
             let clipboard = NativeClipboard()
             defer { clipboard.restore(); host.close() }
@@ -48,7 +48,7 @@ import ApplicationServices
             await controller.refresh()
             var opened: String?
             let host = NativeProjectHost(ScrollView {
-                ProjectListView(controller: controller, editingProjectID: nil, canOpenEditor: true) { opened = $0.id }
+                ProjectListFixtureView(controller: controller, editingProjectID: nil, canOpenEditor: true) { opened = $0.id }
                     .padding(20)
             })
             defer { host.close() }
@@ -80,7 +80,7 @@ import ApplicationServices
                 Self.entry(2, "Hidden repair", kind: "target_missing")]
             await controller.refresh()
             let host = NativeProjectHost(ScrollView {
-                ProjectListView(controller: controller, editingProjectID: nil, canOpenEditor: true) { _ in }.padding(20)
+                ProjectListFixtureView(controller: controller, editingProjectID: nil, canOpenEditor: true) { _ in }.padding(20)
             })
             defer { host.close() }
             await host.settle()
@@ -130,7 +130,7 @@ import ApplicationServices
             backend.snapshot.catalog.entries = (1...200).map { Self.entry($0, $0 == 1 ? "A synthetic project with a very long name — アーカイブ研究 🧭 " + String(repeating: "wrapping text ", count: 9) : "Synthetic project \(String(format: "%03d", $0))") }
             await controller.refresh()
             let host = NativeProjectHost(ScrollView {
-                ProjectListView(controller: controller, editingProjectID: nil, canOpenEditor: true) { _ in }.padding(20)
+                ProjectListFixtureView(controller: controller, editingProjectID: nil, canOpenEditor: true) { _ in }.padding(20)
             })
             defer { host.close() }
             await host.settle()
@@ -159,7 +159,7 @@ import ApplicationServices
             backend.snapshot.configuration.defaultAccount = backend.work
             await controller.refresh()
             let host = NativeProjectHost(ScrollView {
-                ProjectListView(controller: controller, editingProjectID: nil, canOpenEditor: true) { _ in }.padding(20)
+                ProjectListFixtureView(controller: controller, editingProjectID: nil, canOpenEditor: true) { _ in }.padding(20)
             })
             defer { host.close() }
             await host.settle()
@@ -187,7 +187,7 @@ import ApplicationServices
             backend.snapshot.catalog.entries = [known, unknown]
             await controller.refresh()
             let host = NativeProjectHost(ScrollView {
-                ProjectListView(controller: controller, editingProjectID: nil, canOpenEditor: true) { _ in }.padding(20)
+                ProjectListFixtureView(controller: controller, editingProjectID: nil, canOpenEditor: true) { _ in }.padding(20)
             })
             defer { host.close() }
             await host.settle()
@@ -379,5 +379,19 @@ extension AssignmentDisplayBackend: ProjectListBackend {
         guard object.responds(to: selector), let method = object.method(for: selector) else { return false }
         let press = unsafeBitCast(method, to: (@convention(c) (AnyObject, Selector) -> Bool).self)
         return press(object, selector)
+    }
+}
+
+/// Owns mutable presentation state for standalone production-list tests.
+@MainActor struct ProjectListFixtureView: View {
+    let controller: RouterController
+    let editingProjectID: String?
+    let canOpenEditor: Bool
+    var pendingRoutingMode: ProjectRoutingMode? = nil
+    let onEdit: (Inspection.Entry) -> Void
+    @State private var state = ProjectListViewState()
+    var body: some View {
+        ProjectListView(controller: controller, state: $state, editingProjectID: editingProjectID,
+            canOpenEditor: canOpenEditor, pendingRoutingMode: pendingRoutingMode, onEdit: onEdit)
     }
 }

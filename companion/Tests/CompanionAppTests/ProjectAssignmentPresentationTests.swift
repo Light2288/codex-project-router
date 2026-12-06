@@ -60,7 +60,7 @@ import AppKit
             await controller.refresh()
             let host = NativeProjectHost(ControlsView(controller: controller, navigation: QuitGuidanceNavigation()))
             defer { host.close() }
-            await host.settle()
+            await host.settle(); try host.press("companion-projects"); await host.settle()
             try host.press("project-section-noActive")
             await host.settle()
             try host.press("project-edit-\(project.id)")
@@ -121,7 +121,7 @@ import AppKit
             await controller.refresh()
             let host = NativeProjectHost(ControlsView(controller: controller, navigation: QuitGuidanceNavigation()))
             defer { host.close() }
-            await host.settle()
+            await host.settle(); try host.press("companion-projects"); await host.settle()
             try host.press("project-edit-\(project.id)"); await host.settle()
             let sheet = try XCTUnwrap(host.window.sheets.first)
             backend.snapshot.catalog.entries[0].assignmentKind = "inherited"

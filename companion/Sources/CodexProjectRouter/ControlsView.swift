@@ -126,6 +126,8 @@ struct ControlsDisclosureState {
     let navigation: QuitGuidanceNavigation
     var accountSetup: AccountSetupController? = nil
     var onCloseRequested: (() -> Void)? = nil
+    @State private var destination: CompanionDestination = .overview
+    @State private var projectListState = ProjectListViewState()
     @State private var setupNavigation: SetupNavigation?
     @State private var assignmentProject: Inspection.Entry?
     @State private var editingProjectID: String?
@@ -162,12 +164,12 @@ struct ControlsDisclosureState {
                                 }, parentError: setupNavigation.error)
                         }
                     } else { ProgressView("Reading setup…") }
-                case .welcome, .resume: entryPanel(setupNavigation)
+                case .checking, .welcome, .resume, .missingSetup: entryPanel(setupNavigation)
                 case .projects:
                     VStack(alignment: .leading) {
                         Button("Back") { setupNavigation.showCurrentSetup() }
                         Text("Projects — browsing only until setup is ready").font(.headline).textSelection(.enabled)
-                        ProjectListView(controller: controller, editingProjectID: nil, canOpenEditor: false) { _ in }
+                        ProjectListView(controller: controller, state: $projectListState, editingProjectID: nil, canOpenEditor: false) { _ in }
                     }.padding(20).frame(minWidth: 600, minHeight: 560)
                 case .everyday, .needsAttention: everyday
                 }
@@ -175,40 +177,32 @@ struct ControlsDisclosureState {
         }
         .task { await setupNavigation?.refreshEntry() }
         .onChange(of: navigation.requestID) { _, request in
-            if request != nil { setupNavigation?.showOperationalGuidance() }
+            if request != nil { setupNavigation?.showOperationalGuidance(); destination = .recovery }
         }
     }
     private func entryPanel(_ setup: SetupNavigation) -> some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Text(setup.presentation == .resume ? "Continue unfinished setup" : "Welcome to Codex Project Router").font(.title2.bold()).textSelection(.enabled)
-            Text("Choose named accounts and the key Codex already uses. Save gets you ready to start; you decide when to Start and turn project routing On.").textSelection(.enabled)
-            if setup.presentation == .resume {
-                Button("Resume setup") { Task { await setup.resumeDraft() } }.keyboardShortcut(.defaultAction)
-                Button("Discard unfinished setup…") {
-                    let alert = NSAlert(); alert.messageText = "Discard unfinished setup?"
-                    alert.informativeText = "This removes saved progress. Your current configuration and accounts stay in place."
-                    alert.addButton(withTitle: "Keep setup"); alert.addButton(withTitle: "Discard setup")
-                    if alert.runModal() == .alertSecondButtonReturn { do { try setup.discardDraft() } catch { setup.report(error) } }
-                }
-                Button("Keep using current setup") { setup.showCurrentSetup() }.disabled(!setup.isReady)
-                Button("Cancel") { setup.showCurrentSetup() }.keyboardShortcut(.cancelAction)
-            } else {
-                Button("Create a new setup") { Task { await setup.beginNewSetup() } }.keyboardShortcut(.defaultAction)
-                Button("Choose a different save location…") { selectDestination() }.disabled(!controller.canSelectConfiguration)
-                Button("Open an existing setup…") { selectFile(node: false) }.disabled(!controller.canSelectConfiguration)
-            }
-            Button("Browse projects") { setup.browseProjects() }
-            if let error = setup.error { Text(error).textSelection(.enabled).foregroundStyle(.red) }
-            if let error = controller.error {
-                Text(error).textSelection(.enabled).foregroundStyle(.orange)
-                Button("Select Node 24 executable…") { selectFile(node: true) }.disabled(!controller.canSelectNode)
-                Text("Install Node 24, then select its executable and Refresh.").textSelection(.enabled)
-                Button("Refresh") { Task { await setup.refreshEntry() } }
-            }
-        }.padding(24).frame(minWidth: 600, minHeight: 560, alignment: .topLeading)
+        SetupEntryView(router: controller, navigation: setup,
+            openSetup: { selectFile(node: false) }, chooseDestination: selectDestination,
+            selectNode: { selectFile(node: true) })
     }
     private var everyday: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("PROJECT ROUTER").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.vertical, 16)
+                ForEach([CompanionDestination.overview, .projects, .setup]) { item in
+                    Button { destination = item } label: {
+                        Label(item.title, systemImage: item.symbol)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(10)
+                            .background(destination == item ? Color.accentColor.opacity(0.14) : Color.clear, in: RoundedRectangle(cornerRadius: 7))
+                    }.buttonStyle(.plain).accessibilityIdentifier("companion-" + item.rawValue)
+                }
+                Spacer()
+                Button { destination = .recovery } label: { Label("Recovery", systemImage: "arrow.uturn.backward.circle") }
+                    .accessibilityIdentifier("companion-recovery")
+                Text("Closing this window keeps the app running.").font(.caption).foregroundStyle(.secondary).textSelection(.enabled).padding(.top, 8)
+            }.padding(14).frame(width: 150).background(Color(nsColor: .windowBackgroundColor))
+            Divider()
+            VStack(alignment: .leading, spacing: 16) {
             HStack {
                 if let icon = NSImage(named: "CompanionIcon") {
                     Image(nsImage: icon)
@@ -259,15 +253,17 @@ struct ControlsDisclosureState {
                                 }.frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
-                        routingSection
-                        ProjectListView(controller: controller, editingProjectID: editingProjectID,
+                        if destination == .overview { routingSection }
+                        if destination == .projects { ProjectListView(controller: controller, state: $projectListState, editingProjectID: editingProjectID,
                                         canOpenEditor: setupNavigation?.flow == nil, pendingRoutingMode: pendingRoutingMode) { project in
                             editingProjectID = project.id
                             assignmentProject = project
-                        }
+                        } }
+                        if destination == .setup || destination == .recovery {
                         Divider()
                         DisclosureGroup("Advanced", isExpanded: $disclosures.advancedExpanded) {
                             advancedContents.padding(.top, 8)
+                        }
                         }
                     }
                 }
@@ -284,7 +280,8 @@ struct ControlsDisclosureState {
                 .onChange(of: controller.mutationRequiresReconciliation) { _, _ in revealRequiredPanels() }
             }
         }
-        .padding(20).frame(minWidth: 720, minHeight: 640)
+            .padding(CompanionStyle.contentPadding)
+        }.frame(minWidth: 720, minHeight: 640)
         .sheet(isPresented: Binding(get: { assignmentProject != nil }, set: { if !$0 { assignmentProject = nil } }),
                onDismiss: { editingProjectID = nil }) {
             if let project = assignmentProject { ProjectAssignmentView(controller: controller, project: project) }
@@ -483,6 +480,7 @@ struct ControlsDisclosureState {
     private func navigateGuidance(using proxy: ScrollViewProxy) async {
         guard let request = navigation.requestID, request != lastNavigatedRequestID else { return }
         lastNavigatedRequestID = request
+        destination = guidance?.destination == .setup ? .setup : .recovery
         if let destination = guidance?.destination { disclosures.reveal(for: destination) }
         // Let the inline guidance and disclosure participate in layout before locating the current target.
         await Task.yield()

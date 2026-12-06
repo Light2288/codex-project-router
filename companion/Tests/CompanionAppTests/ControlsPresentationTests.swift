@@ -16,6 +16,7 @@ import CompanionCore
                 clipboard.restore(); host.close()
             }
             await host.settle()
+            try host.press("companion-setup"); await host.settle()
             let heading = "Activate routing for every chat using this provider?"
             try host.press(title: "Activate for provider…", in: host.window)
             let alert = try await host.dialog(containing: heading)
@@ -156,7 +157,7 @@ import CompanionCore
                 ]
                 await controller.refresh()
                 let host = NativeProjectHost(ScrollView {
-                    ProjectListView(controller: controller, editingProjectID: nil, canOpenEditor: true) { _ in }.padding(20)
+                    ProjectListFixtureView(controller: controller, editingProjectID: nil, canOpenEditor: true) { _ in }.padding(20)
                 })
                 defer { host.close() }
                 @MainActor func check(global: String, override: String, routing: String) async throws {
@@ -220,6 +221,7 @@ import CompanionCore
             let host = NativeProjectHost(ControlsView(controller: controller, navigation: QuitGuidanceNavigation()))
             defer { host.close() }
             await host.settle()
+            try host.press("companion-projects"); await host.settle()
             try host.press("project-details-global")
             try host.press("project-details-override")
             for (target, oldLabel, newLabel) in [
@@ -229,8 +231,10 @@ import CompanionCore
                 let barrier = DisplayModeBarrier()
                 backend.modeBarrier = barrier
                 let word = target == .on ? "On" : "Off"
+                try host.press("companion-overview"); await host.settle()
                 try host.press(title: "Turn project routing \(word)", in: host.window)
                 await barrier.waitUntilStarted()
+                try host.press("companion-projects"); await host.settle()
                 await host.settle()
                 XCTAssertTrue(host.text.contains("Global (inheritance policy; routing unconfirmed)"))
                 XCTAssertTrue(host.text.contains("Override saved (routing unconfirmed)"))
@@ -414,7 +418,9 @@ import CompanionCore
             defer { host.close() }
             await host.settle()
             XCTAssertTrue(host.text.contains("Project routing"))
+            try host.press("companion-setup"); await host.settle()
             XCTAssertTrue(host.text.contains("Advanced"))
+            try host.press("companion-projects"); await host.settle()
             try host.search("retained"); await host.settle()
             backend.snapshot.catalog.state = "unavailable"
             await controller.refresh(); await host.settle()

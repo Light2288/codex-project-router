@@ -5,11 +5,11 @@ import CompanionCore
 /// It controls presentation only; the controller and existing editor retain all write authority.
 @MainActor struct ProjectListView: View {
     let controller: RouterController
+    @Binding var state: ProjectListViewState
     let editingProjectID: String?
     let canOpenEditor: Bool
     var pendingRoutingMode: ProjectRoutingMode? = nil
     let onEdit: (Inspection.Entry) -> Void
-    @State private var state = ProjectListViewState()
 
     private var presentation: ProjectListPresentation {
         .init(inspection: controller.inspection, runtimeState: controller.projectListRuntimeState, routingStatus: controller.projectRoutingStatus,
