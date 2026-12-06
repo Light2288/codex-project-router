@@ -6,7 +6,7 @@ enum OverviewStep: Equatable {
 
 @MainActor struct ControlsPresentation {
     var nextStep: OverviewStep {
-        if controller.busy || pendingRoutingMode != nil || controller.mutationRequiresReconciliation || controller.assignmentRequiresReconciliation { return .waiting }
+        if controller.quitBlockReason == .operationInProgress || controller.busy || pendingRoutingMode != nil || controller.mutationRequiresReconciliation || controller.assignmentRequiresReconciliation { return .waiting }
         if controller.needsManualListenerCleanup || controller.inspection?.provider.recoveryRequired == true { return .recovery }
         // Active router evidence retains recovery context as a safeguard, not a recovery task.
         if controller.canConfirmRoutedResponse {
@@ -55,10 +55,10 @@ enum OverviewStep: Equatable {
     }
     var accountSetupGuidance: String? {
         switch controller.inspection?.configuration.setupState {
-        case "migration_required": return "Import this configuration to choose named accounts, an incoming credential and an explicit default. Saved project bindings will be preserved."
-        case "required": return "Account setup is incomplete. Choose an incoming credential and designate a default before Start."
-        case "invalid": return "Account setup is invalid. Preserve direct recovery evidence and select a valid configuration."
-        default: return controller.selectedConfiguration == nil || controller.inspection?.configuration.state == "missing" ? "Create a private account configuration from the compatible direct provider, or select an existing configuration to import." : nil
+        case "migration_required": return "Import this setup to name its connections, choose the original Codex key and choose a default. Saved project assignments will be preserved."
+        case "required": return "Finish your connection setup: choose the original Codex key and a default connection before starting."
+        case "invalid": return "The connection setup is invalid. Keep the original connection recovery files and open a valid setup."
+        default: return controller.selectedConfiguration == nil || controller.inspection?.configuration.state == "missing" ? "Create a private setup using the original Codex connection, or open a saved setup to import." : nil
         }
     }
     var assignmentGuidance: String? {

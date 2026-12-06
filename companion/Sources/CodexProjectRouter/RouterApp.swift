@@ -6,7 +6,7 @@ import CompanionCore
     @NSApplicationDelegateAdaptor(RouterAppDelegate.self) private var delegate
     var body: some Scene {
         MenuBarExtra {
-            Button("Open controls…") { delegate.openControls() }.keyboardShortcut("o")
+            Button("Open Project Router…") { delegate.openControls() }.keyboardShortcut("o")
             Button("Refresh") { Task { await delegate.controller.refresh() } }
             Divider()
             Button("Quit Codex Project Router") { delegate.requestQuit() }.keyboardShortcut("q")

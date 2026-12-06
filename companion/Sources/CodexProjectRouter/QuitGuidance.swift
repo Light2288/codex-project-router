@@ -22,6 +22,11 @@ import Observation
     }
 }
 
+struct QuitGuidanceTarget: Hashable {
+    let requestID: UUID
+    let destination: QuitGuidance.Destination
+}
+
 @MainActor struct QuitGuidance: Equatable {
     enum Destination: Hashable { case status, restoreDirect, directResponse, manualRecovery, stopRouter, setup }
     let destination: Destination
@@ -42,8 +47,8 @@ import Observation
         if reason != .contextUnavailable {
             if reason == .directRecoveryRequired, controller.canRestoreDirect {
                 return .init(destination: .restoreDirect, text: controller.ownedRouter != nil
-                    ? "Click Restore direct. Keep the router running while you restart Codex and verify a reply; then confirm the direct response below and choose Quit again."
-                    : "Click Restore direct, then choose Quit again. Quit will check the saved settings and recovery information.")
+                    ? "Choose Restore original connection. Keep the router running while you restart Codex and verify a reply; then confirm the direct response below and choose Quit again."
+                    : "Choose Restore original connection, then choose Quit again. Quit will check the saved settings and recovery information.")
             }
             if controller.canConfirmDirectResponse {
                 if controller.ownedRouter != nil {

@@ -1,4 +1,6 @@
 import XCTest
+import AppKit
+import SwiftUI
 import CompanionCore
 @testable import CodexProjectRouter
 
@@ -34,23 +36,36 @@ import CompanionCore
         XCTAssertFalse(guidance.text.contains(sentinel), file: file, line: line)
     }
 
-    func testAdvancedRevealsCurrentQuitTarget() async throws {
-        // Nesting a target in collapsed Advanced must reveal its whole path before navigation.
-        for destination in [QuitGuidance.Destination.status, .restoreDirect, .directResponse, .manualRecovery, .stopRouter, .setup] {
-            var disclosure = ControlsDisclosureState()
-            disclosure.reveal(for: destination)
-            XCTAssertTrue(disclosure.advancedExpanded)
-            XCTAssertEqual(disclosure.setupExpanded, destination == .setup)
-            XCTAssertEqual(disclosure.recoveryExpanded, destination == .manualRecovery)
-        }
+    func testChangingBlockerRefocusesOnceWithoutRepeatingQuit() async throws {
+        try requireUnlockedNativeSession()
         let f = try await fixture(owned: true)
-        var disclosure = ControlsDisclosureState()
-        disclosure.reveal(for: QuitGuidance.current(for: f.controller).destination)
-        XCTAssertTrue(disclosure.advancedExpanded)
+        let navigation = QuitGuidanceNavigation()
+        let host = NativeProjectHost(ControlsView(controller: f.controller, navigation: navigation))
+        let previousPolicy = NSApp.activationPolicy()
+        let previousApplication = NSWorkspace.shared.frontmostApplication
+        defer {
+            host.close(); _ = NSApp.setActivationPolicy(previousPolicy)
+            if previousApplication?.processIdentifier != getpid() { _ = previousApplication?.activate(options: []) }
+        }
+        XCTAssertTrue(NSApp.setActivationPolicy(.regular))
+        NSApp.activate(ignoringOtherApps: true); host.window.makeKeyAndOrderFront(nil)
+        for _ in 0..<30 where !NSApp.isActive || !host.window.isKeyWindow { await host.settle() }
+        XCTAssertTrue(NSApp.isActive); XCTAssertTrue(host.window.isKeyWindow)
+        await host.settle()
+        let token = navigation.beginRequest(); navigation.present(token)
+        await host.settle()
+        XCTAssertNotNil(host.find("recovery-guidance-directResponse"))
         f.backend.snapshot.context = nil
-        await f.controller.refresh()
-        disclosure.reveal(for: QuitGuidance.current(for: f.controller).destination)
-        XCTAssertTrue(disclosure.recoveryExpanded)
+        await f.controller.refresh(); await host.settle()
+        let target = try XCTUnwrap(host.find("recovery-guidance-manualRecovery"))
+        XCTAssertTrue(target.isAccessibilityFocused())
+        try host.focus("companion-projects")
+        let responder = host.window.firstResponder
+        await f.controller.refresh(); await host.settle()
+        XCTAssertTrue(host.window.firstResponder === responder)
+        XCTAssertFalse(target.isAccessibilityFocused())
+        XCTAssertEqual(navigation.requestID, token)
+        XCTAssertFalse(f.controller.quitRequested)
         XCTAssertEqual(f.backend.counts["control"], 0)
         XCTAssertEqual(f.backend.counts["stop"], 0)
     }
@@ -134,8 +149,8 @@ import CompanionCore
             XCTAssertEqual(f.controller.quitBlockReason, .directRecoveryRequired)
             XCTAssertTrue(f.controller.canRestoreDirect)
             assertGuidance(f.controller, .restoreDirect, owned
-                ? "Click Restore direct. Keep the router running while you restart Codex and verify a reply; then confirm the direct response below and choose Quit again."
-                : "Click Restore direct, then choose Quit again. Quit will check the saved settings and recovery information.")
+                ? "Choose Restore original connection. Keep the router running while you restart Codex and verify a reply; then confirm the direct response below and choose Quit again."
+                : "Choose Restore original connection, then choose Quit again. Quit will check the saved settings and recovery information.")
         }
     }
 

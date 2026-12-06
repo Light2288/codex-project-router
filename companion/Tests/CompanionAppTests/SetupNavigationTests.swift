@@ -332,8 +332,8 @@ import Security
         host = NativeProjectHost(ControlsView(controller: router, navigation: QuitGuidanceNavigation(), accountSetup: setup, setupNavigation: navigation))
         defer { host.close() }
         await host.settle(); try host.snapshot("setup-everyday-normal")
-        XCTAssertTrue(host.text.contains("Router: Stopped")); XCTAssertTrue(host.text.contains("Start router"))
-        XCTAssertTrue(host.text.contains("Default account: Original"))
+        XCTAssertTrue(host.text.contains("Router not running")); XCTAssertTrue(host.text.contains("Start router"))
+        XCTAssertTrue(host.text.contains("Default connection: Original"))
         XCTAssertTrue(host.text.contains("Project routing")); XCTAssertFalse(host.text.contains("Choose a different save location…"))
         XCTAssertFalse(host.text.contains("Open another setup…"))
     }
@@ -356,6 +356,8 @@ import Security
         XCTAssertEqual(setup.pendingReceipt?.phase, .itemCreated); XCTAssertFalse(router.canBeginAccountSetup)
         let host = NativeProjectHost(ControlsView(controller: router, navigation: QuitGuidanceNavigation(), accountSetup: setup, setupNavigation: navigation))
         defer { host.close() }; await host.settle()
+        XCTAssertTrue(host.text.contains("Do not create"))
+        try host.press(title: "Show save recovery", in: host.window); await host.settle()
         XCTAssertTrue(host.text.contains("Interrupted Work")); XCTAssertTrue(host.text.contains("Do not create"))
         XCTAssertEqual(native.creates, 0); XCTAssertEqual(backend.starts, 0)
     }

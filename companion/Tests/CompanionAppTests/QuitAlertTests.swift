@@ -65,6 +65,37 @@ import CompanionCore
         return controller
     }
 
+    func testBlockedQuitFindsCurrentTaskAfterDestinationChange() async throws {
+        let controller = try await makeController(pending: true)
+        await controller.start()
+        let navigation = QuitGuidanceNavigation()
+        let host = NativeProjectHost(ControlsView(controller: controller, navigation: navigation))
+        defer { host.close() }
+        await host.settle()
+        try host.press("companion-projects"); await host.settle()
+        var presentedAlert: NSAlert?
+        let delegate = RouterAppDelegate(controller: controller, navigation: navigation,
+            presentQuitAlert: { alert in
+                presentedAlert = alert
+                return await withCheckedContinuation { continuation in
+                    alert.beginSheetModal(for: host.window) { continuation.resume(returning: $0) }
+                }
+            }, showControls: {}, terminate: { XCTFail("Guidance must not exit") })
+        defer { delegate.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification)) }
+        let quit = try XCTUnwrap(delegate.requestQuit())
+        try await waitUntil { !host.window.sheets.isEmpty }
+        XCTAssertNil(delegate.requestQuit())
+        backend.snapshot.context = nil
+        let alert = try XCTUnwrap(presentedAlert)
+        alert.buttons[0].performClick(nil)
+        await quit.value; await host.settle()
+        XCTAssertEqual(QuitGuidance.current(for: controller).destination, .manualRecovery)
+        XCTAssertNotNil(host.find("recovery-guidance-manualRecovery"))
+        XCTAssertTrue(backend.controls.isEmpty)
+        XCTAssertEqual(backend.stopCount, 0)
+        XCTAssertFalse(controller.quitRequested)
+    }
+
     func testModeOnlyRefreshDoesNotReplayQuitNavigation() async throws {
         // A routing poll may update evidence but cannot publish another explicit navigation request.
         let controller = try await makeController(pending: true)
