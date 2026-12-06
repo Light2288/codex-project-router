@@ -30,6 +30,7 @@ struct AccountSetupPresentation {
     let onFinishLater: () -> Void
     let onClose: () -> Void
     var parentError: String? = nil
+    var onShowRecovery: (() -> Void)? = nil
     private enum DetailField: Hashable { case name, address }
     @State private var invalidField: DetailField?
     @FocusState private var focusedField: DetailField?
@@ -311,6 +312,10 @@ struct AccountSetupPresentation {
             Text(display.guidance).font(.caption).textSelection(.enabled)
                 .foregroundStyle(display.canSave || setup.state == .saved ? Color.secondary : Color.orange)
                 .fixedSize(horizontal: false, vertical: true)
+            if !display.canSave, setup.state == .ready, let onShowRecovery {
+                Button("Show safe recovery steps", action: onShowRecovery).accessibilityIdentifier("setup-show-recovery")
+                Text("Your choices stay here. Leaving the guide clears any pasted key, so you will need to enter it again.").font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+            }
             HStack {
                 Button(setup.state == .saved ? "Done" : "Close") { flow.clearSecret(); onClose() }
                     .keyboardShortcut(.cancelAction).disabled(!setup.canDismiss)

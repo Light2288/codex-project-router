@@ -133,7 +133,8 @@ import Security
         host.close(); host = nil; makeControllers(); await navigation.refreshEntry(); await mount()
         XCTAssertEqual(navigation.presentation, .everyday, navigation.error ?? router.error ?? "No error")
         let before = try Data(contentsOf: destination)
-        try host.press(title: "Add account…", in: host.window); await wait { self.navigation.flow != nil }
+        try host.press("companion-setup"); await host.settle()
+        try host.press("setup-add-connection"); await wait { self.navigation.flow != nil }
         try edit("setup-account-name", "Paused Second")
         try host.press("setup-finish-later"); await wait { self.navigation.flow == nil }
         XCTAssertEqual(navigation.presentation, .everyday); XCTAssertTrue(router.canStart)
@@ -194,6 +195,39 @@ import Security
         try await begin()
         try host.press("account-use-codex-key"); await host.settle()
         try await finishAndAssert(original)
+        let destination = try XCTUnwrap(router.selectedConfiguration)
+        let firstData = try Data(contentsOf: destination)
+        let first = try XCTUnwrap(JSONSerialization.jsonObject(with: firstData) as? [String: Any])
+        let firstRouting = try XCTUnwrap(first["accountRouting"] as? [String: Any])
+        let originalDefault = try XCTUnwrap(firstRouting["defaultAccountId"] as? String)
+        let originalRoutes = try XCTUnwrap(first["projectRoutes"] as? NSDictionary)
+        try host.press(title: "Resume setup", in: host.window); await wait { self.navigation.flow != nil }
+        try edit("setup-account-name", "Synthetic second")
+        try edit("setup-api-address", "https://second.invalid/v1")
+        try host.press("setup-next"); await host.settle()
+        try host.press("account-use-codex-key"); await host.settle()
+        try host.press("setup-next"); await host.settle()
+        let secondID = try XCTUnwrap(navigation.flow?.form.accounts.first?.id)
+        try host.press("setup-save"); await wait { self.navigation.flow == nil }
+        let added = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: destination)) as? [String: Any])
+        let addedRouting = try XCTUnwrap(added["accountRouting"] as? [String: Any])
+        XCTAssertEqual(addedRouting["defaultAccountId"] as? String, originalDefault)
+        XCTAssertEqual((addedRouting["accounts"] as? [String: Any])?.count, 2)
+        try host.press("companion-setup"); await host.settle()
+        try host.snapshot("integrated-setup", width: 760, height: 680)
+        try host.press("setup-choose-default"); await wait { self.navigation.flow != nil }
+        XCTAssertEqual(navigation.flow?.form.intent, .setDefault)
+        try host.press(title: "Use Synthetic second as the default connection", in: host.window)
+        try host.press("setup-next"); await host.settle()
+        try host.press("setup-save"); await wait { self.navigation.flow == nil }
+        let changed = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: destination)) as? [String: Any])
+        XCTAssertNil(host.find("setup-add-connection"), "Successful save returns to Overview")
+        XCTAssertTrue(host.text.contains("Setup saved"))
+        let changedRouting = try XCTUnwrap(changed["accountRouting"] as? [String: Any])
+        XCTAssertEqual(changedRouting["defaultAccountId"] as? String, secondID)
+        XCTAssertEqual(try XCTUnwrap(changed["projectRoutes"] as? NSDictionary), originalRoutes)
+        XCTAssertEqual(try Data(contentsOf: home.appendingPathComponent("config.toml")), provider)
+        XCTAssertNil(router.ownedRouter)
     }
     func testRenderedPastedKeyGuidePausesRelaunchesAndCreatesOnlyOnFinalSave() async throws {
         try await begin()

@@ -78,6 +78,70 @@ import Security
         XCTAssertEqual(navigation.presentation, .everyday)
         XCTAssertNil(navigation.flow)
     }
+    func testExistingDraftResumesAfterPresentationUpgrade() async throws {
+        for method in [SetupDraft.KeyMethod.savedItem, .newKey] {
+            await navigation.beginNewSetup()
+            let flow = try XCTUnwrap(navigation.flow)
+            let original = try XCTUnwrap(flow.form.preview.originalDirect.credential)
+            flow.confirmCodexKey(original); try flow.next()
+            let id = flow.form.accounts[0].id
+            flow.form.accounts[0].displayName = "Work"
+            flow.form.accounts[0].upstreamBaseUrl = "https://work.invalid/v1"
+            try flow.next(); flow.selectKeyMethod(method, for: id)
+            if method == .newKey {
+                try flow.form.useNewCredential(for: id, keychainPath: "/synthetic/upgrade.keychain-db")
+                flow.secret.value = "PUBLIC_UPGRADE_FIXTURE"
+            } else { flow.form.accounts[0].credential = original }
+            try flow.next(); flow.confirmDefault(id); try flow.next()
+            await navigation.saveAndFinishLater()
+            let draft = try XCTUnwrap(store.loadDraft())
+            XCTAssertEqual(draft.schemaVersion, 1); XCTAssertTrue(draft.defaultConfirmed)
+            await navigation.resumeDraft()
+            let restored = try XCTUnwrap(navigation.flow)
+            XCTAssertEqual(restored.form.accounts[0].id, id)
+            XCTAssertEqual(restored.form.accounts[0].displayName, "Work")
+            XCTAssertTrue(restored.form.incomingConfirmed)
+            XCTAssertEqual(restored.form.defaultSelection, method == .newKey ? "" : id)
+            XCTAssertEqual(restored.secret.value, "")
+            if method == .newKey { XCTAssertEqual(restored.form.accounts[0].credential?.keychainPath, "/synthetic/upgrade.keychain-db") }
+            try navigation.discardDraft()
+        }
+    }
+    func testDestinationChangeWithUnfinishedGuideHonoursKeepWorkingAndFailedPause() async throws {
+        var decision = SetupNavigation.CloseDecision.keepWorking
+        var prompts = 0
+        navigation = SetupNavigation(router: router, setup: setup, workspace: store, decideClose: { prompts += 1; return decision })
+        await navigation.beginNewSetup()
+        let flow = try XCTUnwrap(navigation.flow)
+        let host = NativeProjectHost(ControlsView(controller: router, navigation: QuitGuidanceNavigation(), accountSetup: setup, setupNavigation: navigation))
+        defer { host.close() }
+        await host.settle(); navigation.showOperationalGuidance(); await host.settle()
+        try host.press("companion-projects"); await host.settle()
+        XCTAssertEqual(prompts, 1); XCTAssertNil(host.find("project-search"))
+        XCTAssertTrue(navigation.flow === flow)
+        decision = .save
+        try Data("foreign draft".utf8).write(to: root.appendingPathComponent("companion/setup-draft.json"))
+        flow.secret.value = "PUBLIC_PAUSE_FIXTURE"
+        try host.press("companion-projects"); await host.settle()
+        XCTAssertEqual(prompts, 2); XCTAssertTrue(navigation.flow === flow)
+        XCTAssertEqual(navigation.presentation, .guide)
+        XCTAssertEqual(flow.secret.value, ""); XCTAssertNotNil(navigation.error)
+        XCTAssertNil(host.find("project-search"))
+    }
+    func testReadOnlyGuideOffersSafeRecoveryWithoutSaving() async throws {
+        backend.ready = true; backend.allowStart = true
+        await router.selectConfiguration(backend.config); await router.start()
+        XCTAssertNotNil(router.ownedRouter)
+        await navigation.beginAccountSetup(.add)
+        let flow = try XCTUnwrap(navigation.flow)
+        let host = NativeProjectHost(ControlsView(controller: router, navigation: QuitGuidanceNavigation(), accountSetup: setup, setupNavigation: navigation))
+        defer { host.close() }
+        await host.settle()
+        try host.press("setup-show-recovery"); await host.settle()
+        XCTAssertEqual(navigation.presentation, .needsAttention)
+        XCTAssertTrue(navigation.flow === flow)
+        XCTAssertEqual(backend.commits, 0); XCTAssertEqual(native.creates, 0); XCTAssertEqual(backend.stops, 0)
+    }
     func testCleanEntryAndReadOnlyProjectsNeverStartOrSelect() async throws {
         await navigation.refreshEntry()
         XCTAssertEqual(navigation.presentation, .welcome, navigation.error ?? "No error")

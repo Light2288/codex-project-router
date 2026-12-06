@@ -161,7 +161,9 @@ struct ControlsDisclosureState {
                                 onClose: {
                                     if let onCloseRequested { onCloseRequested() }
                                     else { Task { if await setupNavigation.requestClose() { setupNavigation.showCurrentSetup() } } }
-                                }, parentError: setupNavigation.error)
+                                }, parentError: setupNavigation.error, onShowRecovery: {
+                                    setupNavigation.showOperationalGuidance(); destination = .recovery
+                                })
                         }
                     } else { ProgressView("Reading setup…") }
                 case .checking, .welcome, .resume, .missingSetup: entryPanel(setupNavigation)
@@ -176,8 +178,19 @@ struct ControlsDisclosureState {
             } else { everyday }
         }
         .task { await setupNavigation?.refreshEntry() }
+        .onChange(of: accountSetup?.state) { _, state in
+            if state == .saved { destination = .overview }
+        }
         .onChange(of: navigation.requestID) { _, request in
             if request != nil { setupNavigation?.showOperationalGuidance(); destination = .recovery }
+        }
+    }
+    private func navigate(to target: CompanionDestination) {
+        Task {
+            if let setupNavigation, setupNavigation.hasProgress {
+                guard await setupNavigation.requestClose() else { return }
+            }
+            destination = target
         }
     }
     private func entryPanel(_ setup: SetupNavigation) -> some View {
@@ -190,14 +203,14 @@ struct ControlsDisclosureState {
             VStack(alignment: .leading, spacing: 8) {
                 Text("PROJECT ROUTER").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.vertical, 16)
                 ForEach([CompanionDestination.overview, .projects, .setup]) { item in
-                    Button { destination = item } label: {
+                    Button { navigate(to: item) } label: {
                         Label(item.title, systemImage: item.symbol)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(10)
                             .background(destination == item ? Color.accentColor.opacity(0.14) : Color.clear, in: RoundedRectangle(cornerRadius: 7))
                     }.buttonStyle(.plain).accessibilityIdentifier("companion-" + item.rawValue)
                 }
                 Spacer()
-                Button { destination = .recovery } label: { Label("Recovery", systemImage: "arrow.uturn.backward.circle") }
+                Button { navigate(to: .recovery) } label: { Label("Recovery", systemImage: "arrow.uturn.backward.circle") }
                     .accessibilityIdentifier("companion-recovery")
                 Text("Closing this window keeps the app running.").font(.caption).foregroundStyle(.secondary).textSelection(.enabled).padding(.top, 8)
             }.padding(14).frame(width: 150).background(Color(nsColor: .windowBackgroundColor))
@@ -221,7 +234,7 @@ struct ControlsDisclosureState {
                     VStack(alignment: .leading, spacing: 14) {
                         if let setupNavigation {
                             if let error = setupNavigation.error { Text(error).textSelection(.enabled).foregroundStyle(.orange) }
-                            if let notice = setupNavigation.notice { Text(notice).textSelection(.enabled) }
+                            if let notice = setupNavigation.notice { CompanionNotice(title: notice, kind: .success) }
                             if setupNavigation.flow != nil {
                                 HStack { Text("Unfinished setup in this session").textSelection(.enabled); Button("Resume setup") { setupNavigation.showGuide() } }
                             } else if setupNavigation.draft != nil {
@@ -259,7 +272,12 @@ struct ControlsDisclosureState {
                             editingProjectID = project.id
                             assignmentProject = project
                         } }
-                        if destination == .setup || destination == .recovery {
+                        if destination == .setup, let setupNavigation {
+                            SetupSettingsView(router: controller, navigation: setupNavigation,
+                                openSetup: { selectFile(node: false) }, selectNode: { selectFile(node: true) },
+                                showRecovery: { navigate(to: .recovery) })
+                        }
+                        if destination == .recovery || (destination == .setup && setupNavigation == nil) {
                         Divider()
                         DisclosureGroup("Advanced", isExpanded: $disclosures.advancedExpanded) {
                             advancedContents.padding(.top, 8)
@@ -328,17 +346,10 @@ struct ControlsDisclosureState {
                     Text(guidance).textSelection(.enabled).font(.caption).foregroundStyle(.secondary)
                 }
                 if accountSetup != nil {
-                    HStack {
-                        if controller.inspection?.configuration.mode == "accounts" {
-                            Button("Choose default…") { Task { await setupNavigation?.beginAccountSetup(.setDefault) } }
-                            Button("Add account…") { Task { await setupNavigation?.beginAccountSetup(.add) } }
-                        } else if controller.selectedConfiguration != nil, controller.inspection?.configuration.state != "missing" {
-                            Button("Preview import…") { Task { await setupNavigation?.beginAccountSetup(.importConfiguration) } }
-                        }
-                    }
+                    Button("Connection setup…") { navigate(to: .setup) }
                     if let guidance = display.accountSetupGuidance { Text(guidance).textSelection(.enabled).foregroundStyle(.orange) }
                     if controller.inspection?.configuration.mode == "accounts" {
-                        Text("Configured account selection; credential access and upstream responses are unverified.").textSelection(.enabled).font(.caption).foregroundStyle(.secondary)
+                        Text("Saved choices do not confirm key access or a working service reply.").textSelection(.enabled).font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 if controller.inspection?.configuration.mode == "legacy" {
