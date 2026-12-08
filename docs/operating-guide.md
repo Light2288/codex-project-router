@@ -670,8 +670,9 @@ Record each case as an observed pass, observed failure, or not run. Credential-r
 
 ## Native menu-bar companion (macOS)
 
-The local Apple silicon app puts project-routing On/Off and searchable project
-overrides first, with setup, provider activation and recovery in disclosures. It
+The local Apple silicon app organizes everyday actions in Overview, searchable
+project overrides in Projects, connection maintenance in Setup and safe shutdown
+in Recovery. Required connection/reply/recovery actions stay visible. It
 requires macOS 14 or newer and an installed Node 24; configuration stays private in place. The app
 never starts routing on launch or selection. Closing controls leaves the app and
 owned listener running; Quit uses guarded direct recovery.
@@ -736,6 +737,15 @@ npm run companion:package-test
 node --check src/cli.js
 git diff --check
 ```
+
+VoiceOver listening requires an explicitly arranged manual session with an
+available listener. It is never an automatic build, test, commit, push or release
+gate. Normal suites exclude the attended fixture and packaged AX label/action
+probes; `npm run companion:manual-ui-check` opts into those AX probes separately
+and does not start VoiceOver. See [manual observations](../companion/ManualChecks/README.md).
+Keyboard, focus, selection and other unattended accessibility regressions remain
+automatic. The [redesign validation](validation/companion-first-redesign.md) separates
+prior human listening, manual AX inspection and current unattended results.
 
 Tests use temporary synthetic desktop state and local HTTPS upstreams with distinct global/project origins and API prefixes. The committed TLS key/certificate are public, test-only fixtures for localhost. Production uses normal upstream certificate verification. Tests never contact ICA or retrieve real credentials. Package tests additionally create
 a positively owned disposable Keychain with a public synthetic fixture, exercise the

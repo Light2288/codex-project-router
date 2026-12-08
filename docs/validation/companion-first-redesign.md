@@ -6,7 +6,7 @@
 
 **Slug:** companion-first-redesign
 
-**Status:** Native and human-observed VoiceOver checks recorded; final packaged AX verification and independent review pending.
+**Status:** Native and human-observed VoiceOver checks complete; current unattended sequence passed; independent review pending.
 
 **Spec:** [Approved specification](../superpowers/specs/2026-12-06-companion-first-redesign.md)
 
@@ -21,10 +21,10 @@ Specification approval was “approved”; the separate plan/execution approval 
 model switch is claimed. No worktree, push or merge was performed.
 
 The review artifact is `dist/Codex Project Router.app`, rebuilt with the existing
-installed Node 24 and local ad-hoc signing. Product source commit: `3bb434bceeeb1d00508bd7582ed7600f23aa3c13`. Its
-`companion/Sources` Git tree is `7df0d6b49f9185f73e78de7f4aa31d8c2aaadaa8`.
+installed Node 24 and local ad-hoc signing. Product source commit: `e0e2813`. Its
+`companion/Sources` Git tree is `bce2340c1e6666bd2f2ab93c682f7f8ad014e54f`.
 The final rebuilt executable SHA-256 is
-`7adf21a2d79f587ea8a6e06689d2803f38e13e0114aac05da0591ff6768af2ca`.
+`070ed823462d2fc85de9331b9d4d6285e18a82db45a4ebb9345397bdf4188283`.
 Later usage/validation commits do not change product source. Environment:
 macOS27.2.1 (26B131), Apple silicon, Node24.21.0. Compilation
 alone does not establish interaction acceptance.
@@ -49,25 +49,25 @@ material was introduced; system accent controls and semantic backgrounds remain.
 
 | Surface / production owner | Evidence actually exercised or inspected | Limit / follow-up |
 | --- | --- | --- |
-| Checking, welcome, remembered missing — SetupEntryView / SetupNavigation | Held inspection and superseded-result regressions; `setup-welcome-*`, `redesign-missing-setup`; selectable missing explanation; no allocation on missing inspection | Packaged welcome/missing AX observation blocked by locked session; missing package branch has not yet run |
+| Checking, welcome, remembered missing — SetupEntryView / SetupNavigation | Held inspection and superseded-result regressions; `setup-welcome-*`, `redesign-missing-setup`; selectable missing explanation; no allocation on missing inspection | Packaged welcome/missing/recheck observed in the prior32/32 manual AX run; excluded from routine testing |
 | Resume and discard — SetupEntryView | `setup-resume-*`; schema-1 saved/new-key drafts, exact destination/identity and cleared secret; draft-conflict and no automatic replacement tests | Nontechnical understanding unobserved |
-| First create / original key — AccountSetupView | Explicit suggestion consent; original and outgoing roles remain separate; scoped found/empty/denied/ambiguous lookup actions | Final foreground/VoiceOver smoke pending |
+| First create / original key — AccountSetupView | Explicit suggestion consent; original and outgoing roles remain separate; scoped found/empty/denied/ambiguous lookup actions | Native actions and representative listening observed; no full usability study |
 | Connection details and field errors — AccountSetupView | Native name/address entry, validation and field focus; `guide-field-error-*`, `matrix-form-error-*` in four appearances/minimum/larger sizes | Placeholder/control rendering is native; no claim of human comprehension |
-| Saved and pasted keys — SavedKeyPickerView / CompanionRadioChoice | Actual native radio controls; concealed field and non-copyable secret; scoped result selection, omitted rows, lookup feedback/announcements and stale-search invalidation; `guide-paste-*`, `guide-error-*` | Observed VoiceOver announcements pending; AX assertions are not VoiceOver use |
+| Saved and pasted keys — SavedKeyPickerView / CompanionRadioChoice | Actual native radio controls; concealed field and non-copyable secret; scoped result selection, omitted rows, lookup feedback/announcements and stale-search invalidation; `guide-paste-*`, `guide-error-*` | User heard the actual empty-key search result; other AX assertions remain programmatic evidence |
 | Default and final review — AccountSetupView | Explicit default even for one connection, full addresses/path/key roles; `guide-review-*`; back/correction and no writes before final Save | Real-provider acceptance unobserved |
 | Addition, completion, import, default change — SetupSettingsView / AccountSetupView | Three rendered integration paths cover saved/pasted creation, pause/relaunch, import, later addition and separate default save; actual persisted IDs/default/checkpoints and no activation; `integrated-setup` fixture images | Editing/deletion remains excluded |
-| Destination Save / Open panels — ControlsView | Native accessory selection/Copy/Cancel; actual Save callback had passed while unlocked earlier in this increment | Two foreground panel tests now explicitly skip while locked; fresh final-source run required |
-| Overview next actions — RouterOverviewView | Start Off, Connect consent, explicit routed reply, known/pending/uncertain/unavailable; retained active recovery context does not hide routed check; `matrix-*-overview` | Hosted controlled backend; packaged ready check blocked |
+| Destination Save / Open panels — ControlsView | Native accessory selection/Copy/Cancel; actual Save callback had passed while unlocked earlier in this increment | Both panels passed in the unlocked18/18 setup-action run |
+| Overview next actions — RouterOverviewView | Start Off, Connect consent, explicit routed reply, known/pending/uncertain/unavailable; retained active recovery context does not hide routed check; `matrix-*-overview` | Hosted controlled backend; packaged ready Setup/Overview return observed in the manual AX run |
 | Activation native alert — RouterOverviewView | Actual Cancel/Return, selectable heading/message and zero activation on cancellation; provider-wide consequence and manual restart/listener dependence retained | No live Codex/provider activation performed |
 | Projects, search, groups, inactive/problem details — ProjectListView | 200-project Unicode matrix in all four appearances, counts, collapsed previews, query retention through navigation/refresh, no-results/unavailable; `matrix-dense-*`, `collapsed-problems`, `expanded-inactive` | Content outside viewport verified through existing scrolling/search tests, not all rows visible simultaneously |
-| Assignment sheet — ProjectAssignmentView | Native 500×440 long-label image, explicit default ID versus inherited nil, safe save/apply and pending dismissal; `assignment-long-connection`, `assignment-native-keyboard` | Physical Space-key case passed before lock on unchanged radio code; final unlocked run still required |
+| Assignment sheet — ProjectAssignmentView | Native 500×440 long-label image, explicit default ID versus inherited nil, safe save/apply and pending dismissal; `assignment-long-connection`, `assignment-native-keyboard` | Unlocked editor17/17 includes physical Space-key selection |
 | Setup and Advanced — SetupSettingsView | Named connections/default, file path/Open and runtime selection; four-appearance `matrix-*-setup`; required runtime guidance outside Advanced | No connection edit/delete or automatic startup added |
-| Restore/check/stop — RouterRecoveryView | Required actions outside disclosures, idle and start-only exceptions, separate port/child results; four-appearance `matrix-*-recovery`; long-feedback recovery remains reachable | Foreground changed-blocker focus check currently skipped |
+| Restore/check/stop — RouterRecoveryView | Required actions outside disclosures, idle and start-only exceptions, separate port/child results; four-appearance `matrix-*-recovery`; long-feedback recovery remains reachable | Unlocked QuitGuidance13/13 includes actual native changed-blocker focus and no refocus on identical poll |
 | Manual recovery and external listener — RouterRecoveryView | Current blocker reveals manual details; retained original context, exact local paths, no adoption/stop/retry/lock deletion; core evidence permutations retained | No real listener was signalled |
 | Uncertain save / created but unlinked — RouterRecoveryView / AccountSetupView | Existing receipt, phase and identity shown after explicit recovery navigation; reconcile action only; no duplicate creation invitation | Synthetic interrupted receipts, not a real partial user save |
 | Close and unfinished work alert — SetupNavigation / RouterAppDelegate | Native Escape/decision, failed pause, cancel/discard/reopen; shared single-flight close path; `setup-close-*` and existing native tests | Final broad run records current outcomes below |
-| Blocked Quit alert and current target — QuitAlert / QuitGuidance / RouterAppDelegate | Actual held NSAlert, evidence changed while open, native button opens current manual recovery task with no retry/mutation; repeated Quit/cancel/Return/Escape and safe idle exceptions | Simulated Return on one held alert stalled under lock; test changed to native NSButton click, existing keyboard checks retained; foreground refocus/identical-poll check pending |
-| Menu-bar, Dock, minimize and return — RouterApp / RouterAppDelegate | Owned-window delegate tests preserve regular/accessory presence, close leaves owned router running, minimize/reopen same window | Live foreground menu-bar/VoiceOver smoke pending |
+| Blocked Quit alert and current target — QuitAlert / QuitGuidance / RouterAppDelegate | Actual held NSAlert, evidence changed while open, native button opens current manual recovery task with no retry/mutation; repeated Quit/cancel/Return/Escape and safe idle exceptions | Held alert uses actual NSButton action; independent Return/Escape checks retained; unlocked refocus/identical-poll passed |
+| Menu-bar, Dock, minimize and return — RouterApp / RouterAppDelegate | Owned-window delegate tests preserve regular/accessory presence, close leaves owned router running, minimize/reopen same window | Delegate/owned-window return exercised; representative listening covered search/results/recovery, not every menu item |
 
 Directly inspected matrix images show readable hierarchy, wrapped private fixture
 paths and Unicode, reachable form footers, native scrollable dense lists and
@@ -88,12 +88,11 @@ from accessibility; status retains text/symbols. Sidebar selection has stronger
 weight, a selected trait and a “Current section” value.
 
 Native selection/Copy, key concealment, scoped lookup feedback and posting of
-accessibility announcements are exercised. Observed VoiceOver reading order,
-spoken results and recovery focus remain **unobserved**, because
-`CGSSessionScreenIsLocked=true` and the session is off-console. Foreground keyboard
-and remote native-panel acceptance is pending, not waived by explicit skips.
+accessibility announcements are exercised. Human listening confirmed representative search-field context, actual saved-key
+empty results and recovery guidance. Native panels, physical keyboard and changed-
+blocker focus passed unlocked. Listening is manual and not a recurring gate.
 
-## Command and failure record
+## Historical command and failure record
 
 | Command / phase | Observed result |
 | --- | --- |
@@ -105,11 +104,11 @@ and remote native-panel acceptance is pending, not waived by explicit skips.
 | Task7 `npm run companion:build` | Exit0: “Built and ad-hoc signed dist/Codex Project Router.app”; existing file-backed Security/ACL deprecation diagnostics retained |
 | Task7 `npm run companion:package-test` | Exit1:32 tests,30 pass,2 fail,0 skip. Clean-window and source-denied ready-window AX checks failed with `setup-native-session-locked-true`; remembered-missing/return-navigation branches not reached. Native Keychain/create/reader, source-denial, bundled routing/projectless/catalog checks and owned cleanup passed where reached |
 | `node --check test/companion-package.test.js` | Exit0 |
-| Final `npm run companion:test` | Exit0:327 core cases with1 inherited ownership-privilege skip,196 app cases with5 locked-session skips, zero failures. The earlier shared-deadline regression passed in this full run |
-| Final `npm run companion:build` | Exit0: rebuilt/ad-hoc signed the current source; existing Security/ACL deprecation warnings |
-| Final `npm test` | Exit1:1,154 tests;1,152 pass,2 fail,0 skip. The two failures are the same locked packaged welcome/ready AX checks |
-| Final `npm run companion:package-test` | Exit1:32 tests;30 pass,2 locked AX failures,0 skip. Remembered-missing and return-navigation remain unobserved |
-| Final `git diff --check` | Exit0 |
+| Initial closing `npm run companion:test` | Exit0:327 core cases with1 inherited ownership-privilege skip,196 app cases with5 locked-session skips, zero failures. The earlier shared-deadline regression passed in this full run |
+| Initial closing `npm run companion:build` | Exit0: rebuilt/ad-hoc signed the current source; existing Security/ACL deprecation warnings |
+| Initial closing `npm test` | Exit1:1,154 tests;1,152 pass,2 fail,0 skip. The two failures are the same locked packaged welcome/ready AX checks |
+| Initial closing `npm run companion:package-test` | Exit1:32 tests;30 pass,2 locked AX failures,0 skip. Remembered-missing and return-navigation remain unobserved |
+| Initial closing `git diff --check` | Exit0 |
 
 The earlier locked held-alert test process was sampled waiting in the main run
 loop and only its positively owned test PIDs were terminated. No product change
@@ -118,71 +117,50 @@ scratch workspace until closeout. Timing may include Mac sleep/lock pauses.
 
 ## Acceptance mapping
 
-“Covered” refers to the stated synthetic/hosted evidence, not complete acceptance
-where the listed native/environmental work remains pending.
+“Covered” refers to the stated synthetic/hosted/manual evidence. It does not
+establish nontechnical comprehension or real-provider success.
 
 | Criterion | Evidence / remaining boundary |
 | --- | --- |
-| AC-01 | Inventory above; connected view/navigation tests; packaged/menu-bar smoke pending |
+| AC-01 | Inventory above; connected view/navigation and owned-window tests; manual packaged entry/return |
 | AC-02 | SetupNavigation held/late/superseded inspection regressions and checking state |
-| AC-03 | Missing versus invalid/unavailable/recovery tests; packaged missing pending |
+| AC-03 | Missing versus invalid/unavailable/recovery tests; manual packaged missing/recheck |
 | AC-04 | Welcome images, native entry actions and purpose/concept copy |
 | AC-05 | Common connection vocabulary, original/default/key-role tests; comprehension unobserved |
-| AC-06 | Flow/navigation/action tests, explicit native panels; final foreground panels pending |
+| AC-06 | Flow/navigation/action tests; both actual foreground panels passed unlocked |
 | AC-07 | Scoped lookup/action outcomes, original-key consent and stale-result tests |
 | AC-08 | Concealed entry, method switching, native add-only scratch integration and cleanup |
 | AC-09 | Local field errors/focus and review/default/save boundaries |
 | AC-10 | Schema1 drafts, native pause/relaunch/discard, saved-cleanup/interrupted-receipt tests |
 | AC-11 | Rendered import/add/default persistence and existing core eligibility tests |
 | AC-12 | Project presentation/layout200, Unicode and query/pin regression tests |
-| AC-13 | Editor identity/default/live/Off/dismissal tests; final physical keyboard pending |
+| AC-13 | Editor identity/default/live/Off/dismissal and physical keyboard tests passed |
 | AC-14 | Controls nextStep and actual Start/Connect/explicit routed-response native actions |
 | AC-15 | Mode/pending/default divergence/original exceptions tested without reply inference |
 | AC-16 | Core lifecycle guards and visible Recovery task; no eligibility relaxation |
-| AC-17 | QuitAlert/Guidance/delegate/close tests; final changed-blocker focus pending |
+| AC-17 | QuitAlert/Guidance/delegate/close; actual changed-blocker focus and identical-poll tests |
 | AC-18 | Runtime, receipts, unsafe journal, uncertain operations/listener/controller cases |
 | AC-19 | Native four-appearance/minimum/larger matrix, long editor and200 projects inspected |
 | AC-20 | Resolved text/focus contrast tests; native appearances; actual global preference toggling unobserved |
-| AC-21 | Native selection, radio/fields/search/dialog tests; final keyboard/VoiceOver pending |
-| AC-22 | Full Swift regression zero failures; Node1,152/1,154 and package30/32 with locked native failures; no Node/credential/schema semantics changed |
+| AC-21 | Native selection, radio/fields/search/dialog/keyboard; representative human VoiceOver observations |
+| AC-22 | Current unattended sequence below; earlier environmental failures retained separately; no Node/credential/schema semantics changed |
 | AC-23 | Inventory separates model, hosted, packaged and unobserved comprehension/provider evidence |
 | AC-24 | Companion reference, operating guide and root menu-label instructions updated |
-| AC-25 | Current local build exists and sequence ran; package/native acceptance and independent final review remain pending |
-| AC-26 | Private fixtures and local-only branch preserved; final closeout pending |
+| AC-25 | Current local build and native/package evidence; independent review disposition below |
+| AC-26 | Private fixtures and local-only branch preserved; final disposition below |
 
-## Remaining work before verified delivery
+## Execution rulings
 
-Unlock the Mac and leave the session available for foreground checks. Rerun the
-required panel, keyboard and changed-blocker focus tests, inspect exact packaged
-welcome/ready/missing return use, and perform the owned-app VoiceOver smoke. Then
-repeat the prescribed sequential verification and complete independent specification/
-quality review, record the current source/build identity and clean only owned
-scratch artifacts. No real-provider run or nontechnical usability acceptance is
-claimed or required as a substitute for those native checks.
-
-## Execution handoff
-
-Tasks1–6 are committed and complete. Task7 has implemented/committed native and
-packaged checks, but its foreground acceptance is incomplete. Task8 usage docs
-and the initial final verification sequence are complete; verified delivery and
-independent review remain pending. The personal sequential final review gate has
-not been started, because the required native evidence is unavailable. No review
-pass, final acceptance or branch-finish claim is made.
-
-Implementation-order rulings: project list state hoisting moved from Task4 to
-Task1 to avoid losing query/disclosure state when the root gained destinations
-(cost if wrong: earlier call-site churn). Documentation and sequential checks
-continued during the lock (cost if wrong: refresh evidence/docs after any unlocked
-fix). Scope and safeguards were preserved. No deferred review minors have been
-recorded; independent review has not run.
-
-Keep this plan's scratch ledger/logs until the final review is resolved. The
-locked held-alert run was terminated; any uncertain leftover synthetic directory
-must be inspected by exact identity before cleanup, never by deleting a broad
-Caches/temp pattern. All completed native Keychain/package fixture cleanup
-assertions passed. The rebuilt app is available locally, with verification still
-incomplete. Do not push, merge or start another increment.
-
+1. Move project-state hoisting from Task4 to Task1: conditional navigation must
+   preserve query/disclosure state. Cost if wrong: earlier call-site churn; the
+   binding interface and scope stay the same.
+2. Continue independent documentation and sequential checks while the Mac is
+   locked, without declaring acceptance. Cost if wrong: refresh evidence/docs
+   after an unlocked fix.
+3. Archive attended listening code outside test discovery and move AX probes
+   requiring VoiceOver into an explicit manual profile, per the user's request.
+   Cost if wrong: manual coverage could be overlooked; the project instruction,
+   separate command and profile inventory make that boundary visible.
 
 ## Unlocked continuation — 2026-12-08
 
@@ -205,32 +183,14 @@ it a canonical private existing parent made the intended safe-missing fixture
 valid, without changing any production safeguard. The probe now inspects only
 the exact app's window tree, excluding application menus.
 
-VoiceOver is enabled. Its AppleScript cursor/phrase/caption access returned
-unsupported/no-object errors on this macOS; native reader-window queries also
-returned AXCannotComplete. Attempts are failed probes, not spoken-output evidence.
-One initial attempt was interrupted when the user accidentally stopped VoiceOver;
-the same interface failures also occurred with it active. The new explicit
-`testVoiceOverObservationFixture` presents only synthetic production views,
-native saved-key lookup feedback and recovery guidance for actual listening. Its
-normal-suite skip is intentional; a fixture pass proves integrity, not that the
-speech was understood or even output. The listening observation is recorded
-separately when received. No scripting-security preference was enabled.
-
-To repeat that observation, enable VoiceOver, create a command file named
-`voiceover-stage` in this plan's `.superpowers/sdd/` directory with `navigation`,
-and run:
-
-```sh
-ROUTER_VOICEOVER_STAGE_FILE="$PWD/.superpowers/sdd/2026-12-06-companion-first-redesign/voiceover-stage" \
-  swift test --package-path companion --filter CompanionRedesignTests/testVoiceOverObservationFixture
-```
-
-Wait for `voiceover-stage.ready` (SwiftPM buffers test stdout), then write `result`,
-`recovery`, and finally `done`, allowing time to listen at each stage. The fixture
-preserves initial app activation and VoiceOver state, creates no key, starts no
-router and does not confirm a reply or Quit. Its1800-second bound accommodates
-interactive observation. The readiness signal is removed on normal cleanup.
-
+VoiceOver AppleScript cursor/phrase/caption access returned unsupported/no-object
+errors, and native reader-window queries returned AXCannotComplete. These failed
+probes did not establish speech output. No scripting-security preference was
+enabled. The listening fixture used production views with synthetic dependencies;
+it is now archived as reference text outside all SwiftPM targets in
+[`companion/ManualChecks`](../../companion/ManualChecks/README.md). It is neither
+compiled nor discovered by normal tests. Do not reinstall it permanently or run
+it without a specifically arranged attended session.
 
 ### Observed VoiceOver feedback
 
@@ -250,36 +210,71 @@ fixture's final recovery reactivation asserted active/key-window after the user
 returned to chat; macOS did not grant that activation, producing two fixture
 assertion failures at closeout. This does not establish successful automatic
 foreground activation, and the actual spoken observations above remain separate
-from that fixture integrity result. Normal automated suites keep the manual
-observation fixture explicitly skipped; it is not an automatic VoiceOver pass.
+from that fixture integrity result. The fixture is now excluded from automatic discovery, rather than reported as
+a skipped or passing automatic check.
 
 This is a representative screen-reader smoke check, not full assistive-technology
 certification, a nontechnical usability study, or real-provider validation. The
 native keyboard/Copy/focus/role checks cover additional controls programmatically.
 
 
-### Current closing-check prerequisite
+## Automatic and manual verification profiles
 
-The closing sequence passed Swift327 core +197 app cases with no failures (one
-inherited privileged-owner fixture skip and one explicit manual-observation host
-skip), rebuilt/signed the current app, then failed the two native packaged-window
-cases in both `npm test` and `companion:package-test` while VoiceOver was off.
-The other1,152 Node tests and30 package tests passed. The probe reports
-`AXManualAccessibility=-25205`, `AXEnhancedUserInterface=-25208`, and an empty
-window tree on this macOS. A real AX observer and three supported notification
-registrations returned success but did not expose SwiftUI's window tree; that
-experimental scaffolding was removed. Repeated flag-setting did not help either.
-The earlier32/32 package pass occurred with VoiceOver active.
+The user explicitly requested that VoiceOver checks never become a recurring
+release/commit/push obligation. The representative listening work above is complete;
+no further attendance is needed for this increment. No normal command enables
+VoiceOver or requires a listener. There is no repository hook invoking the manual
+profile, and no custom `core.hooksPath` was configured.
 
-Use an unlocked session with VoiceOver enabled for the final native AX checks on
-this Mac. This is a test-observation prerequisite, not a production requirement
-for ordinary app use. Programmatic VoiceOver startup was attempted but did not
-enable the service; the user was asked to enable it again. No further listening
-report is needed. Re-run the required sequence, record its configured environment
-and results, then complete the one independent final review gate. Until then,
-this record does not claim verified delivery or an independent review pass.
+| Profile | Included evidence | Invocation / boundary |
+| --- | --- | --- |
+| Unattended Swift | Core regressions, native keyboard/focus/selection, panels, contrast, rendered matrix and isolated Keychain integration | `npm run companion:test`; no listening fixture in targets |
+| Unattended Node/package | Signing/resources/relocation, actual on-screen window, exact PID/instance lock, provider bytes, confinement, native Keychain/reader, routing/assignments/rollback and cleanup | `npm test` and `npm run companion:package-test`;31 package cases |
+| Manual packaged AX | Welcome/missing/recheck labels/actions and ready Setup/Overview return, plus normal package checks | Explicit `npm run companion:manual-ui-check`;32 cases; not run automatically or rerun at this closeout |
+| Manual listening | Representative actual speech as reported above | Explicitly arranged listener only; no automatic pass/fail claim |
 
-Current product source is commit `e0e2813` with `companion/Sources` tree
-`bce2340c1e6666bd2f2ab93c682f7f8ad014e54f`. Current local executable SHA-256:
+On this Mac with VoiceOver off, SwiftUI's external AX window tree was empty even
+though the CG window was present. Manual/enhanced AX setters returned unsupported
+(-25205/-25208); supported observer registration did not change that. Experimental
+observer scaffolding was removed. An earlier closing sequence therefore passed
+Swift327 core +197 app (one privilege and one opt-in fixture skip) and build, then
+failed2/1,154 Node and2/32 package cases. All were the two AX-dependent cases;
+30 other package cases passed. The prior32/32 AX pass occurred with VoiceOver
+active, on the same current product source. Those observations remain separate
+from the current unattended31-case profile. Removing them from routine discovery
+does not turn them into automatic passes. No additional VoiceOver startup or
+listening request is needed.
+
+## Current sequential verification — 2026-12-08
+
+Commands completed strictly in native → build → Node → package → whitespace order,
+with VoiceOver off and no listening fixture discovered. No concurrent GUI suite
+ran. The product source/build identity at the start of this record is unchanged.
+
+| Command | Current observed result |
+| --- | --- |
+| `npm run companion:test` | Exit0;327 core cases,1 inherited privilege skip,0 failures;196 app cases,0 skips,0 failures |
+| `npm run companion:build` | Exit0; built and ad-hoc signed the local bundle; existing file-backed Security/ACL deprecation warnings |
+| `npm test` | Exit0;1,153/1,153 pass,0 failures/cancellations/skips |
+| `npm run companion:package-test` | Exit0;31/31 pass,0 failures/cancellations/skips; manual AX case excluded from discovery |
+| `git diff --check` | Exit0 |
+| `node --check test/companion-package.test.js` | Exit0 |
+| `codesign --verify --deep --strict "dist/Codex Project Router.app"` | Exit0 |
+| Changed Markdown local-link check | Exit0; all local targets exist |
+
+The source tree is `bce2340c1e6666bd2f2ab93c682f7f8ad014e54f`; executable SHA-256 is
 `070ed823462d2fc85de9331b9d4d6285e18a82db45a4ebb9345397bdf4188283`.
-Only test-observation and validation notes changed after that rebuild.
+The inherited skip needs privileges to set a foreign fixture owner; production
+owner validation remains mandatory. The prior manual32/32 AX observation and
+human listening are separate evidence, not additional current automatic passes.
+Synthetic cleanup checks passed, including owned Keychain/search-list, children,
+ports and confined fixture state. Test-only unresponsive-child scenarios required
+their bounded escalation and verified the exact PIDs/process group absent.
+
+## Independent final review and local delivery
+
+The one integrated sequential specification/quality review is pending. No review
+pass or verified-delivery claim is made yet. No worktree, push, merge or additional
+increment is authorized. Distribution packaging, runtime bundling, notarization,
+full assistive-technology certification, nontechnical comprehension and a live
+provider run remain outside the claims of this local verification.

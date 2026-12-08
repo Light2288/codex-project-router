@@ -379,6 +379,15 @@ production source modules plus the installed pinned `smol-toml` manifest, `dist`
 and license. Node, tests, real configuration, Git data and private state are not
 bundled. Rebuild after changing router source or dependencies.
 
+VoiceOver listening is a separately arranged human check. Routine commands above
+never enable it or require a listener. Packaged AX label/action inspection is
+excluded from normal discovery and available only through the explicit
+`npm run companion:manual-ui-check` profile; on the validation Mac it needs an
+unlocked session with VoiceOver enabled. Do not attach it to builds, commits,
+pushes or releases. The former listening fixture is preserved as non-discovered
+reference text in [ManualChecks](ManualChecks/README.md). Native keyboard, focus,
+selectable text and contrast regressions remain unattended checks.
+
 `companion:package-test` requires the already-built app and fails if it is absent.
 It relocates a copy, checks metadata/arm64/signature/resources, and uses the
 selected absolute real Node 24 path under a minimal GUI-like `PATH`. Its private

@@ -343,7 +343,7 @@ identifiers, with an exact tracked-process client and bounded waits.
 - [x] **Step 2 — Add integrated native assertions.** In `CompanionRedesignTests` add `testCompleteSurfaceMatrixAtSupportedSizesAndAppearances`, `testNativeCopyFocusAndAnnouncementsDoNotTriggerActions`, and `testRequiredRecoveryRemainsReachableUnderLongFeedback`. Use minimum content/window dimensions implemented in Task 1 and a larger 1000×850 window; retain the 200-project/Unicode fixtures. Render light/dark/increased contrast over sparse, dense and error forms; exercise keyboard navigation, choices, search, editor, disclosures and Return/Escape. Resolve actual custom foreground/background/focus colours in the tested appearances and assert the spec's 4.5:1/3:1 contrast thresholds. Do not write snapshots or clipboard content from real state.
 - [x] **Step 3 — Verify native coverage.** Run `swift test --package-path companion --filter CompanionRedesignTests` and `swift test --package-path companion --filter GuidedSetupIntegrationTests` serially. New behavior checks must fail before fixing any uncovered defect, then pass after a scoped fix; do not break working code to manufacture RED. Inspect the generated native images directly, and perform an owned-app keyboard and VoiceOver smoke check covering reading order, names, result announcements and recovery focus. Record observed native use separately from hosted accessibility assertions. Missing session/access is a blocker to the affected acceptance, not a passing substitute.
 - [x] **Step 4 — Update the packaged probes and checks.** Replace old English-label expectations in `setup-window-probe.swift` with stable semantic anchors plus meaningful displayed-state assertions. Extend existing clean/ready source-denied fixtures with remembered-missing entry, no file recreation and return-use checks. Keep source equality, signing/relocation, real-home denial, exact instance-lock/PID, provider-byte preservation, native Keychain creation/reader and owned-process/port cleanup assertions. Reuse the current lifecycle harness and private canonical Caches preparation, never a production reset switch.
-- [ ] **Step 5 — Build and verify the package.** Run `npm run companion:build`, then `npm run companion:package-test`. Expect a fresh signed local bundle and all required package cases passing with zero required skips. Inspect isolated welcome/ready/missing native content for the exact child; do not infer GUI control action from a window-presence probe or claim packaged consent identity from a different native executable. Record the actual source/build identity, environment, diagnostics, failures and cleanup results.
+- [x] **Step 5 — Build and verify the package.** Run `npm run companion:build`, then `npm run companion:package-test`. Expect a fresh signed local bundle and all required package cases passing with zero required skips. Inspect isolated welcome/ready/missing native content for the exact child; do not infer GUI control action from a window-presence probe or claim packaged consent identity from a different native executable. Record the actual source/build identity, environment, diagnostics, failures and cleanup results.
 - [x] **Step 6 — Commit evidence-bearing checks.** Review the new/modified test code for real-state access and fixture ownership, then commit `test: verify redesigned companion native and packaged flows`. Include the validation matrix's observations so far, with genuinely pending items marked pending. Preserve any failure requiring broader scope for user resolution rather than silently altering functional policy.
 
 ### Task 8: Documentation, final verification, independent review and local delivery [size: M | risk: none | mechanical: false | clear_pattern: true | objectively_verifiable: true | concerns: none]
@@ -362,8 +362,8 @@ comprehension/real-provider success. Final review uses the recorded redesign bas
 through current HEAD, including both documentation and product changes.
 
 - [x] **Step 1 — Write delivered usage and limitations.** Describe Overview/Projects/Setup, connection/key/default meanings, storage/Open, pause/resume and later tasks, explicit start/connect/On-Off, restore/reply/stop, close versus Quit, and new startup/missing-state handling. Preserve prerequisites and complete isolated-fixture instructions. In the validation record link all 26 criteria to actual evidence, inventory all inspected surfaces and label unchecked native/provider/usability work accurately. Keep earlier increment records unchanged.
-- [ ] **Step 2 — Run the final verification sequence.** Run `npm run companion:test`, `npm run companion:build`, `npm test`, `npm run companion:package-test`, then `git diff --check`, strictly sequentially. Expect current native/core/Node behavior passing, a current ad-hoc signed local bundle, zero required package skips and clean whitespace. Record actual counts, skips/diagnostics and the source/build identity, not historical totals. A required native check that could not run stays incomplete; resolve its environmental precondition or report the remaining blocker without claiming the increment verified.
-- [ ] **Step 3 — Finish local documentation commits.** Commit complete usage/validation evidence as `docs: explain and validate companion first redesign`; ensure all app changes are committed on the implementation branch. Confirm only this approved increment and necessary fixture changes were introduced, and that real data/settings remain untouched. The final rebuilt app corresponds to the recorded product source; documentation-only closeout need not rebuild unchanged product.
+- [x] **Step 2 — Run the final verification sequence.** Run `npm run companion:test`, `npm run companion:build`, `npm test`, `npm run companion:package-test`, then `git diff --check`, strictly sequentially. Expect current native/core/Node behavior passing, a current ad-hoc signed local bundle, zero required package skips and clean whitespace. Record actual counts, skips/diagnostics and the source/build identity, not historical totals. A required native check that could not run stays incomplete; resolve its environmental precondition or report the remaining blocker without claiming the increment verified.
+- [x] **Step 3 — Finish local documentation commits.** Commit complete usage/validation evidence as `docs: explain and validate companion first redesign`; ensure all app changes are committed on the implementation branch. Confirm only this approved increment and necessary fixture changes were introduced, and that real data/settings remain untouched. The final rebuilt app corresponds to the recorded product source; documentation-only closeout need not rebuild unchanged product.
 - [ ] **Step 4 — Complete the independent final review.** Apply `personal-workflows:code-review` for the required sequential specification review, then quality review, of the entire redesign diff against its approved spec/plan and UX principles. Resolve in-scope findings with meaningful regression/native evidence, then re-review as that workflow requires. If source changes, rerun affected checks and the necessary current-build verification; do not present an older app as the reviewed result. Never substitute self-review or automated success for the independent gate.
 - [ ] **Step 5 — Report and stop.** Record final review dispositions and local commit/build identity. Present the ready-to-open local app path, navigation/result overview, verified checks, known diagnostics and unobserved comprehension/provider/platform limits. State installed Node 24 and local ad-hoc-signing prerequisites. Stop before subsequent scope, push or merge; the user's working-build review is the next product feedback step, not a prerequisite for marking synthetic evidence honestly.
 
@@ -457,3 +457,32 @@ with it off: this macOS does not support the probe's manual/enhanced AX flags.
 The final configured sequence and independent specification/quality review remain
 pending. Preserve approvals, branch, scratch evidence and exact source/build
 identity in the validation record; no new scope approval is required.
+
+
+## Manual accessibility profile refinement — 2026-12-08
+
+The user explicitly requested that VoiceOver listening not become an automatic
+release/commit/push or recurring test requirement. The representative listening
+check is complete; no further attendance is needed for this increment. Its
+fixture is now reference text outside SwiftPM targets. Packaged AX label/action
+checks that need VoiceOver on this Mac are excluded from normal discovery and
+available only through `companion:manual-ui-check`. The prior32/32 manual AX
+observation remains evidence for the unchanged product source, separate from the
+new unattended31-case package profile. Native keyboard/focus/selection, actual
+windows/locks, signing, relocation, Keychain, routing and cleanup stay automatic.
+This refines verification scheduling without changing product scope or approvals.
+The current results and final review disposition are recorded in the validation
+record; older checkpoints above are historical.
+
+
+## Current unattended verification — 2026-12-08
+
+All five prescribed commands completed sequentially with exit0 and VoiceOver off:
+Swift327 core (one inherited privilege skip) +196 app (no skips), build/sign,
+Node1,153/1,153, package31/31 (zero skips), whitespace. The attended fixture is
+outside discovery; prior manual AX32/32 and human listening remain separate
+current-product observations. Product source `e0e2813`, Sources tree
+`bce2340c1e6666bd2f2ab93c682f7f8ad014e54f`, executable SHA-256
+`070ed823462d2fc85de9331b9d4d6285e18a82db45a4ebb9345397bdf4188283`.
+Task7 acceptance is complete; Task8 independent review and final local closeout
+remain. No new user participation or VoiceOver rerun is required.

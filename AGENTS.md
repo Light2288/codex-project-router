@@ -2,7 +2,7 @@
 
 **Created:** 2026-11-30
 
-**Updated:** 2026-11-30
+**Updated:** 2026-12-08
 
 ## Companion UX/UI
 
@@ -20,6 +20,11 @@ maintenance, errors and recovery.
   grouping, accessible interactions, and purposeful colour inspired by the icon.
 - Judge usability through realistic tasks; automated success alone does not
   establish that people understand the app.
+- VoiceOver listening checks are manual and require an explicit request and an
+  available listener. Never run or require them automatically for tests, builds,
+  commits, pushes or releases. Keep AX probes that require VoiceOver in a separate,
+  explicitly opted-in manual profile. Unattended keyboard/accessibility regression
+  checks may remain in the normal suites.
 
 The supporting document contains the full standard, review checklist, current
 observations and provisional release direction. Its proposals and roadmap items
