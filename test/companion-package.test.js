@@ -769,7 +769,9 @@ test('native clean signed app displays welcome in an isolated home', {timeout:60
   await lifecycle.stop(native);
   // A remembered file may disappear between launches. Inspection and Check again
   // must preserve that selection without recreating the setup or claiming recovery.
-  const missingConfig = join(home,'missing-setup','config.json');
+  const missingDirectory = join(home,'missing-setup');
+  await mkdir(missingDirectory,{mode:0o700});
+  const missingConfig = join(missingDirectory,'config.json');
   await writeFile(join(store,'state.json'),JSON.stringify({schemaVersion:1,selectedConfigurationPath:missingConfig}),{mode:0o600});
   const missing = await launchObservedNative({lifecycle,cwd:dir,env,deadline:Date.now()+20_000,launch(){
     const tracked = lifecycle.start('/usr/bin/sandbox-exec',['-f',profile,join(app,'Contents/MacOS/CodexProjectRouter')],{cwd:dir,env});

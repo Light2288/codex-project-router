@@ -21,7 +21,8 @@ func nodes() -> [AXUIElement] {
             for child in value(node, key) as? [AXUIElement] ?? [] { walk(child) }
         }
     }
-    walk(app); return seen
+    for window in value(app, kAXWindowsAttribute) as? [AXUIElement] ?? [] { walk(window) }
+    return seen
 }
 func named(_ text: String) -> AXUIElement? {
     nodes().first { node in [kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute].contains { value(node, $0) as? String == text } }
@@ -42,6 +43,13 @@ func waitFor(_ marker: String, _ lookup: () -> AXUIElement?) -> AXUIElement {
     } while Date() < deadline
     let locked = (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool == true
     fputs("setup-native-session-locked-\(locked)\n", stderr)
+    for node in nodes().prefix(80) {
+        let fields = [kAXRoleAttribute, kAXIdentifierAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute].compactMap { key -> String? in
+            guard let text = value(node, key) as? String, !text.isEmpty else { return nil }
+            return key + "=" + String(text.prefix(220))
+        }
+        if !fields.isEmpty { fputs(fields.joined(separator: " | ") + "\n", stderr) }
+    }
     fail(marker)
 }
 switch CommandLine.arguments[2] {

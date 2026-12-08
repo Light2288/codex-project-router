@@ -1,6 +1,7 @@
 import XCTest
 import AppKit
 import SwiftUI
+import Observation
 @testable import CompanionCore
 @testable import CodexProjectRouter
 
@@ -64,6 +65,66 @@ import SwiftUI
         }
         XCTAssertEqual(backend.starts, 0); XCTAssertEqual(backend.controls, 0)
     }
+    // This opt-in host supports observed VoiceOver use; passing it proves only fixture integrity.
+    func testVoiceOverObservationFixture() async throws {
+        let requested = ProcessInfo.processInfo.environment["ROUTER_VOICEOVER_STAGE_FILE"]
+        try XCTSkipIf(requested == nil, "Manual VoiceOver observation fixture; run as documented when observing speech.")
+        try requireUnlockedNativeSession()
+        let file = URL(fileURLWithPath: try XCTUnwrap(requested)).standardizedFileURL
+        let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        guard file.deletingLastPathComponent().path == repo.appendingPathComponent(".superpowers/sdd/2026-12-06-companion-first-redesign").path else { throw CompanionError.privateState }
+        XCTAssertTrue(NSWorkspace.shared.isVoiceOverEnabled)
+        backend.ready = true
+        await router.selectConfiguration(backend.config); await navigation.refreshEntry()
+        let quitNavigation = QuitGuidanceNavigation(), feedback = VoiceOverFeedbackState()
+        let host = NativeProjectHost(VStack {
+            ControlsView(controller: router, navigation: quitNavigation, accountSetup: setup, setupNavigation: navigation)
+            SetupFeedbackText(message: feedback.message, identifier: "voiceover-result", revision: feedback.revision, emphasized: false).padding(8)
+        })
+        host.window.title = "Synthetic Project Router VoiceOver review"
+        let policy = NSApp.activationPolicy(), previous = NSWorkspace.shared.frontmostApplication
+        defer {
+            host.close(); _ = NSApp.setActivationPolicy(policy)
+            if previous?.processIdentifier != getpid() { _ = previous?.activate(options: []) }
+        }
+        XCTAssertTrue(NSApp.setActivationPolicy(.regular)); NSApp.activate(ignoringOtherApps: true)
+        host.window.makeKeyAndOrderFront(nil); await host.settle()
+        let ready = file.appendingPathExtension("ready")
+        try "ready".write(to: ready, atomically: true, encoding: .utf8)
+        defer {
+            do { try FileManager.default.removeItem(at: ready) }
+            catch { XCTFail("VoiceOver ready signal cleanup failed: \(error)") }
+        }
+        print("voiceover-fixture-navigation-ready"); fflush(stdout)
+        let deadline = Date().addingTimeInterval(1800)
+        var seen: Set<String> = []
+        while Date() < deadline {
+            let command = try String(contentsOf: file, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
+            if seen.insert(command).inserted {
+                if command == "result" {
+                    NSApp.activate(ignoringOtherApps: true); host.window.makeKeyAndOrderFront(nil); await host.settle()
+                    XCTAssertTrue(NSApp.isActive); XCTAssertTrue(host.window.isKeyWindow)
+                    feedback.message = "No saved keys matched this synthetic lookup. Choose another search."
+                    feedback.revision += 1; await host.settle()
+                    print("voiceover-fixture-result-presented"); fflush(stdout)
+                } else if command == "recovery" {
+                    NSApp.activate(ignoringOtherApps: true); host.window.makeKeyAndOrderFront(nil); await host.settle()
+                    XCTAssertTrue(NSApp.isActive); XCTAssertTrue(host.window.isKeyWindow)
+                    let request = quitNavigation.beginRequest(); quitNavigation.present(request); await host.settle()
+                    XCTAssertNotNil(host.find("recovery-guidance-status"))
+                    print("voiceover-fixture-recovery-presented"); fflush(stdout)
+                } else if command == "done" {
+                    XCTAssertTrue(seen.contains("result")); XCTAssertTrue(seen.contains("recovery"))
+                    XCTAssertEqual(backend.starts, 0); XCTAssertEqual(backend.controls, 0)
+                    XCTAssertFalse(router.quitRequested)
+                    return
+                }
+            }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTFail("VoiceOver observation fixture timed out; spoken behavior remains unverified")
+    }
+
     func testNativeCopyFocusAndAnnouncementsDoNotTriggerActions() async throws {
         try requireUnlockedNativeSession()
         backend.ready = true
@@ -121,7 +182,7 @@ import SwiftUI
     }
     func testNativeLookupFeedbackRetainsReadableContrast() async throws {
         for isError in [false, true] {
-            let host = NativeProjectHost(SetupFeedbackText(message: "Synthetic lookup result", identifier: "contrast-feedback", revision: 0, isError: isError))
+            let host = NativeProjectHost(SetupFeedbackText(message: "Synthetic lookup result", identifier: "contrast-feedback", revision: 0, emphasized: isError))
             defer { host.close() }
             for name in [NSAppearance.Name.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua] {
                 host.window.appearance = try XCTUnwrap(NSAppearance(named: name)); await host.settle()
@@ -198,4 +259,9 @@ private final class RedesignSecurity: KeychainSecurity {
         XCTFail("Appearance/navigation fixture must never create a key")
         throw CompanionError.commandFailed
     }
+}
+
+@MainActor @Observable private final class VoiceOverFeedbackState {
+    var message = "Synthetic saved-key lookup ready."
+    var revision = 0
 }

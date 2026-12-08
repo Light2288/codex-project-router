@@ -13,8 +13,7 @@ import CompanionCore
     @State private var setupNavigation: SetupNavigation?
     @State private var assignmentProject: Inspection.Entry?
     @State private var editingProjectID: String?
-    @FocusState private var setupGuidanceFocused: Bool
-    @AccessibilityFocusState private var setupAccessibilityFocused: Bool
+    @State private var setupGuidanceRevision = 0
     @State private var pendingRoutingMode: ProjectRoutingMode?
     private var guidance: QuitGuidance? {
         navigation.requestID == nil ? nil : QuitGuidance.current(for: controller)
@@ -71,7 +70,7 @@ import CompanionCore
             if target.destination == .setup {
                 await Task.yield()
                 guard !Task.isCancelled, guidanceTarget == target else { return }
-                setupGuidanceFocused = true; setupAccessibilityFocused = true
+                setupGuidanceRevision += 1
             }
         }
     }
@@ -160,10 +159,8 @@ import CompanionCore
                         }
                         if destination == .setup {
                             if let target = guidanceTarget, target.destination == .setup {
-                                Text(guidance?.text ?? "Review the saved setup before trying Quit again.")
-                                    .textSelection(.enabled).font(.headline).focusable()
-                                    .focused($setupGuidanceFocused).accessibilityFocused($setupAccessibilityFocused)
-                                    .accessibilityIdentifier("setup-quit-guidance")
+                                SetupFeedbackText(message: guidance?.text ?? "Review the saved setup before trying Quit again.",
+                                    identifier: "setup-quit-guidance", revision: setupGuidanceRevision, emphasized: true)
                             }
                             if let setupNavigation {
                                 SetupSettingsView(router: controller, navigation: setupNavigation,

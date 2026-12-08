@@ -22,7 +22,7 @@ import Darwin
                 clipboard.restore(); host.close()
             }
             await host.settle()
-            let instructions = "Choose a new file in a private directory outside Git. The setup preview uses the compatible direct provider; this does not start routing or create the configuration."
+            let instructions = "Choose a new file in a private directory outside Git. The preview uses the original Codex connection when it is compatible. Choosing a location does not create the setup or start the router."
             try host.press(title: "Choose a different save location…", in: host.window)
             for _ in 0..<30 where !NSApp.windows.contains(where: { $0 is NSSavePanel && $0.isVisible }) { await host.settle() }
             let panel = try XCTUnwrap(NSApp.windows.compactMap { $0 as? NSSavePanel }.first { $0.isVisible })

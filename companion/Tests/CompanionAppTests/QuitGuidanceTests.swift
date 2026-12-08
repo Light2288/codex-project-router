@@ -58,12 +58,16 @@ import CompanionCore
         f.backend.snapshot.context = nil
         await f.controller.refresh(); await host.settle()
         let target = try XCTUnwrap(host.find("recovery-guidance-manualRecovery"))
-        XCTAssertTrue(target.isAccessibilityFocused())
-        try host.focus("companion-projects")
+        let field = try XCTUnwrap(target.object as? NSTextField ?? (target.object as? NSCell)?.controlView as? NSTextField,
+            "Current guidance must offer native selectable focus")
+        XCTAssertNotNil(field.currentEditor())
+        XCTAssertTrue(host.window.firstResponder === field.currentEditor())
+        try host.snapshot("recovery-changed-blocker-native-focus")
+        XCTAssertTrue(host.window.makeFirstResponder(host.window.contentView))
         let responder = host.window.firstResponder
         await f.controller.refresh(); await host.settle()
         XCTAssertTrue(host.window.firstResponder === responder)
-        XCTAssertFalse(target.isAccessibilityFocused())
+        XCTAssertNil(field.currentEditor(), "Identical polling must not return focus to guidance")
         XCTAssertEqual(navigation.requestID, token)
         XCTAssertFalse(f.controller.quitRequested)
         XCTAssertEqual(f.backend.counts["control"], 0)

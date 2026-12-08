@@ -32,7 +32,7 @@ import Security
                 if busy { ProgressView().controlSize(.small).accessibilityLabel("Looking for saved keys") }
                 Text(scope.map { "Searching: \($0)" } ?? (location.isEmpty ? "Search location: default user Keychain" : "Search location: \(location)"))
                     .font(.caption).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
-                SetupFeedbackText(message: feedback, identifier: "keychain-feedback", revision: feedbackVersion, isError: failed)
+                SetupFeedbackText(message: feedback, identifier: "keychain-feedback", revision: feedbackVersion, emphasized: failed)
                     .id("keychain-feedback")
                 ForEach(Array(references.enumerated()), id: \.element) { index, reference in
                     VStack(alignment: .leading, spacing: 5) {
@@ -135,7 +135,7 @@ struct SavedKeyDetails: View {
     let message: String
     let identifier: String
     let revision: Int
-    let isError: Bool
+    let emphasized: Bool
     func makeCoordinator() -> Coordinator { Coordinator() }
     func makeNSView(context: Context) -> NSTextField {
         let field = NSTextField(wrappingLabelWithString: message)
@@ -147,7 +147,7 @@ struct SavedKeyDetails: View {
     func updateNSView(_ field: NSTextField, context: Context) {
         if field.stringValue != message { field.stringValue = message }
         field.textColor = .labelColor
-        field.font = .systemFont(ofSize: NSFont.systemFontSize, weight: isError ? .semibold : .regular)
+        field.font = .systemFont(ofSize: NSFont.systemFontSize, weight: emphasized ? .semibold : .regular)
         field.setAccessibilityIdentifier(identifier)
         field.cell?.setAccessibilityIdentifier(identifier)
         let needsFocus = revision > 0 && context.coordinator.revision != revision

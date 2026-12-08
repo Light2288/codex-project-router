@@ -9,8 +9,7 @@ import CompanionCore
     let requestID: UUID?
     let showSetup: () -> Void
     @State private var manualExpanded = false
-    @FocusState private var focused: QuitGuidance.Destination?
-    @AccessibilityFocusState private var accessibilityFocused: QuitGuidance.Destination?
+    @State private var guidanceRevision = 0
     private var display: ControlsPresentation { .init(controller: controller) }
     private var focusTarget: QuitGuidanceTarget? {
         guard let requestID, let guidance else { return nil }
@@ -107,8 +106,7 @@ import CompanionCore
                 await Task.yield()
                 guard !Task.isCancelled, focusTarget == target else { return }
                 proxy.scrollTo(target.destination, anchor: .center)
-                focused = target.destination
-                accessibilityFocused = target.destination
+                guidanceRevision += 1
             }
         }
     }
@@ -135,12 +133,10 @@ import CompanionCore
     }
     @ViewBuilder private func guidanceText(_ destination: QuitGuidance.Destination) -> some View {
         if let guidance, guidance.destination == destination {
-            Text(guidance.text).font(.callout.weight(.semibold)).textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true).padding(10)
+            SetupFeedbackText(message: guidance.text, identifier: "recovery-guidance-" + String(describing: destination),
+                revision: guidanceRevision, emphasized: true)
+                .padding(10)
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.primary, lineWidth: 2))
-                .focusable().focused($focused, equals: destination)
-                .accessibilityFocused($accessibilityFocused, equals: destination)
-                .accessibilityIdentifier("recovery-guidance-" + String(describing: destination))
         }
     }
     private func path(_ label: String, _ value: String) -> some View {

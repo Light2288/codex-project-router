@@ -143,7 +143,7 @@ struct AccountSetupPresentation {
                 .accessibilityIdentifier("codex-find-key").disabled(suggestionBusy)
             if suggestionBusy { ProgressView("Checking the saved connection…").controlSize(.small) }
             if let feedback = suggestionFeedback {
-                SetupFeedbackText(message: feedback, identifier: "codex-key-feedback", revision: suggestionFeedbackRevision, isError: false)
+                SetupFeedbackText(message: feedback, identifier: "codex-key-feedback", revision: suggestionFeedbackRevision, emphasized: false)
                     .id("codex-key-feedback")
             }
             if let suggestion {
@@ -203,7 +203,7 @@ struct AccountSetupPresentation {
                     Text("This key will be saved in macOS Keychain when you save setup.").font(.callout).textSelection(.enabled)
                     if keyLocationBusy { ProgressView("Choosing a supported user Keychain…").controlSize(.small) }
                     if let error = keyLocationError {
-                        SetupFeedbackText(message: error, identifier: "key-location-feedback", revision: feedbackRevision, isError: true)
+                        SetupFeedbackText(message: error, identifier: "key-location-feedback", revision: feedbackRevision, emphasized: true)
                             .id("key-location-feedback")
                     }
                     if flow.form.nativeAccountID == id, let reference = account(id)?.credential {
@@ -304,7 +304,7 @@ struct AccountSetupPresentation {
         VStack(alignment: .leading, spacing: 8) {
             Divider()
             if let error = (invalidField == nil ? localError : nil) ?? parentError ?? setup.error {
-                SetupFeedbackText(message: saveErrorGuidance(error), identifier: "setup-feedback", revision: feedbackRevision, isError: true)
+                SetupFeedbackText(message: saveErrorGuidance(error), identifier: "setup-feedback", revision: feedbackRevision, emphasized: true)
                 if saveErrorGuidance(error) != error {
                     DisclosureGroup("Technical details") { Text(error).font(.caption).textSelection(.enabled) }
                 }
