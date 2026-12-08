@@ -19,12 +19,18 @@ import Observation
     public private(set) var pendingOperationID: String?
     public private(set) var observedCreatedItem: CredentialReference?
     public private(set) var error: String?
+    public var canSavePendingDestination: Bool {
+        state == .ready && preview?.sourceKind == "missing" && previewConfiguration != router.selectedConfiguration &&
+            selectionAtPreview == router.selectedConfiguration && router.canSelectConfiguration && router.inspection?.configuration.state == "missing"
+    }
     public var canDismiss: Bool { state != .saving && state != .uncertain }
     @ObservationIgnored private let router: RouterController
     @ObservationIgnored private let backend: any AccountSetupBackend
     @ObservationIgnored private let keychain: KeychainStore
     @ObservationIgnored private let browseHome: URL
     private var generation: UInt64 = 0
+    private var previewConfiguration: URL?
+    private var selectionAtPreview: URL?
     private var transaction: SetupTransactionStore?
     private var pending: Pending?
     private struct Pending {
@@ -34,17 +40,44 @@ import Observation
     public init(router: RouterController, backend: any AccountSetupBackend, keychain: KeychainStore, browseHome: URL) {
         self.router = router; self.backend = backend; self.keychain = keychain; self.browseHome = browseHome
     }
-    public func listCredentials(service: String? = nil, account: String? = nil, keychainPath: String? = nil) async throws -> KeychainMetadataListing {
-        try await keychain.browseMetadata(service: service, account: account, keychainPath: keychainPath)
+    public func listCredentials(service: String? = nil, account: String? = nil, keychainPath: String? = nil) async throws -> ScopedKeychainMetadataListing {
+        let request = generation, source = previewConfiguration, selection = router.selectedConfiguration
+        let service = service == "" ? nil : service, account = account == "" ? nil : account
+        let path: String
+        if let keychainPath { path = keychainPath }
+        else { path = try await keychain.defaultKeychainPath() }
+        let listing = try await keychain.browseMetadata(service: service, account: account, keychainPath: path)
+        guard generation == request, previewConfiguration == source, router.selectedConfiguration == selection else { throw CompanionError.mutationBusy }
+        return ScopedKeychainMetadataListing(keychainPath: path, listing: listing)
     }
-    public func defaultKeychainPath() async throws -> String { try await keychain.defaultKeychainPath() }
-    public func suggestedIncomingCredential() async throws -> CredentialReference? {
-        guard let hint = preview?.incomingHint else { return nil }
-        return try await keychain.lookup(service: hint.service, account: hint.account, keychainPath: hint.keychainPath)
+    public func defaultKeychainPath() async throws -> String {
+        let request = generation, source = previewConfiguration, selection = router.selectedConfiguration
+        let path = try await keychain.defaultKeychainPath()
+        guard generation == request, previewConfiguration == source, router.selectedConfiguration == selection else { throw CompanionError.mutationBusy }
+        return path
     }
-    public func refresh() async {
-        guard state != .saving, state != .uncertain, let config = router.selectedConfiguration else { return }
-        generation &+= 1; let request = generation; state = .loading; error = nil
+    public func suggestedIncomingCredential() async throws -> IncomingKeySuggestion {
+        let request = generation, source = previewConfiguration, selection = router.selectedConfiguration
+        guard let hint = preview?.incomingHint else { return .unrecognized }
+        let path: String
+        if let keychainPath = hint.keychainPath { path = keychainPath }
+        else { path = try await keychain.defaultKeychainPath() }
+        let reference = try await keychain.lookup(service: hint.service, account: hint.account, keychainPath: path)
+        guard generation == request, previewConfiguration == source, router.selectedConfiguration == selection else { throw CompanionError.mutationBusy }
+        return .searched(keychainPath: path, reference: reference)
+    }
+    public func cancelPreview() {
+        guard canDismiss else { return }
+        generation &+= 1
+        // Closing presentation cannot erase a completed outcome or retained recovery evidence.
+        guard state == .idle || state == .loading || state == .ready else { return }
+        previewConfiguration = nil; preview = nil; state = .idle
+    }
+    public func refresh(configuration: URL? = nil) async {
+        guard state != .saving, state != .uncertain, let config = configuration ?? router.selectedConfiguration else { return }
+        let selection = router.selectedConfiguration
+        generation &+= 1; let request = generation; state = .loading; error = nil; preview = nil
+        previewConfiguration = config; selectionAtPreview = selection
         do {
             let evidence = SetupTransactionStore(configPath: config)
             let receipt = try evidence.load()
@@ -54,36 +87,47 @@ import Observation
             // Interrupted creation is evidence, never authority to create, replay or remove a stale lease.
             if let receipt, receipt.phase != .complete {
                 let found = try await keychain.lookup(reference: receipt.reference)
-                guard generation == request, router.selectedConfiguration == config else { return }
+                guard generation == request, previewConfiguration == config, router.selectedConfiguration == selection else { return }
                 pendingReceipt = receipt; pendingOperationID = receipt.operationId; observedCreatedItem = found; state = .recoveryRequired
                 error = "Account setup is incomplete. Review the saved receipt and resolve the activation lock manually before continuing."
                 return
             }
             if lease != .absent {
-                guard generation == request, router.selectedConfiguration == config else { return }
+                guard generation == request, previewConfiguration == config, router.selectedConfiguration == selection else { return }
                 if case let .setup(operationID) = lease { pendingOperationID = operationID }
                 pendingReceipt = receipt; state = .recoveryRequired
                 error = "An activation lock exists. Review the saved evidence and resolve the lock manually before continuing."
                 return
             }
             let value = try await backend.previewSetup(configPath: config, browseHome: browseHome)
-            guard generation == request, router.selectedConfiguration == config else { return }
+            guard generation == request, previewConfiguration == config, router.selectedConfiguration == selection else { return }
             preview = value; pendingReceipt = receipt; pendingOperationID = nil; observedCreatedItem = nil; state = .ready
         } catch {
-            guard generation == request, router.selectedConfiguration == config else { return }
+            guard generation == request, previewConfiguration == config, router.selectedConfiguration == selection else { return }
             state = .recoveryRequired; self.error = safe(error)
         }
     }
     /// Form snapshots are comparison inputs only. Every save obtains fresh router authority under the shared lease.
-    public func save(_ change: SetupChange, creatingCredentialFor accountID: String? = nil, secret: KeychainSecret? = nil) async {
+    public func save(_ change: SetupChange, creatingCredentialFor accountID: String? = nil, secret: KeychainSecret? = nil, configuration: URL? = nil) async {
         guard state == .ready || state == .saved, pending == nil, let form = preview else { secret?.discard(); return }
         generation &+= 1; state = .saving; error = nil
         var began = false, leased = false, prepared = false, helperAttempted = false
         var operationID: String?
         defer { secret?.discard(); if began { router.finishAccountSetup() } }
         do {
+            let selection = router.accountSetupSelection
+            let target = configuration ?? router.selectedConfiguration
+            guard target == previewConfiguration, target?.path == form.context.configPath,
+                  router.selectedConfiguration == selectionAtPreview else { throw CompanionError.mutationBusy }
+            if let target, target != router.selectedConfiguration {
+                guard form.sourceKind == "missing", case .createConfiguration = change else { throw CompanionError.mutationBusy }
+                let fresh = try await backend.previewSetup(configPath: target, browseHome: browseHome)
+                guard fresh == form else { throw CompanionError.mutationBusy }
+                try await router.prepareFirstSetupDestination(target, expectedSelection: selection)
+                selectionAtPreview = router.selectedConfiguration
+            }
             let initial = try await router.beginAccountSetup(); began = true
-            guard initial.context == form.context, initial.configurationRevision == form.configurationRevision else { throw CompanionError.mutationBusy }
+            guard initial == form else { throw CompanionError.mutationBusy }
             let normalized = try Self.validated(change, against: initial)
             let created = accountID.flatMap { id in Self.accounts(normalized).first { $0.id == id } }
             guard (secret == nil && accountID == nil) || (secret != nil && created != nil) else { throw CompanionError.protocolFailure }
@@ -168,7 +212,7 @@ import Observation
         return AccountRecord(id: a.id, displayName: a.displayName, upstreamBaseUrl: a.upstreamBaseUrl, credential: credential)
     }
     private static func accounts(_ change: SetupChange) -> [AccountRecord] {
-        switch change { case let .createConfiguration(a, _, _), let .addAccount(a, _): return [a]; case let .migrate(a, _, _): return a; case .setDefault: return [] }
+        switch change { case let .createConfiguration(a, _, _), let .addAccount(a, _, _): return [a]; case let .migrate(a, _, _): return a; case .setDefault: return [] }
     }
     private static func validated(_ change: SetupChange, against p: SetupPreview) throws -> SetupChange {
         func normalized(_ a: AccountRecord) throws -> AccountRecord {
@@ -188,9 +232,9 @@ import Observation
                       candidate.credential == nil || chosen.credential == candidate.credential else { throw CompanionError.protocolFailure }
             }
             result = .migrate(accounts: a, incomingCredential: incoming, defaultAccountId: id)
-        case let .addAccount(a, incoming):
-            guard p.sourceKind == "accounts", !p.accounts.contains(where: { $0.id == a.id }) else { throw CompanionError.protocolFailure }
-            result = .addAccount(account: try normalized(a), incomingCredential: incoming)
+        case let .addAccount(a, incoming, id):
+            guard p.sourceKind == "accounts", !p.accounts.contains(where: { $0.id == a.id }), id == nil || p.defaultAccountId == nil else { throw CompanionError.protocolFailure }
+            result = .addAccount(account: try normalized(a), incomingCredential: incoming, defaultAccountId: id)
         case let .setDefault(id, incoming):
             guard p.sourceKind == "accounts" else { throw CompanionError.protocolFailure }
             result = .setDefault(defaultAccountId: id, incomingCredential: incoming)
@@ -202,7 +246,7 @@ import Observation
               expected.defaultAccountId == nil || records.contains(where: { $0.id == expected.defaultAccountId }),
               expected.incomingCredential == nil || expected.incomingCredential!.isValid else { throw CompanionError.protocolFailure }
         switch result {
-        case let .addAccount(_, incoming), let .setDefault(_, incoming):
+        case let .addAccount(_, incoming, _), let .setDefault(_, incoming):
             guard incoming == nil || p.incomingCredential == nil || incoming == p.incomingCredential else { throw CompanionError.protocolFailure }
         default: break
         }
@@ -214,7 +258,7 @@ import Observation
         switch change {
         case let .createConfiguration(a, incoming, id): p.accounts = [preview(a)]; p.incomingCredential = incoming; p.defaultAccountId = id
         case let .migrate(a, incoming, id): p.accounts = a.map(preview); p.incomingCredential = incoming; p.defaultAccountId = id
-        case let .addAccount(a, incoming): p.accounts.append(preview(a)); if let incoming { p.incomingCredential = incoming }
+        case let .addAccount(a, incoming, id): p.accounts.append(preview(a)); if let incoming { p.incomingCredential = incoming }; if let id { p.defaultAccountId = id }
         case let .setDefault(id, incoming): p.defaultAccountId = id; if let incoming { p.incomingCredential = incoming }
         }
         return p

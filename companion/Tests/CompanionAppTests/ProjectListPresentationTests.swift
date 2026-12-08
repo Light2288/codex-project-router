@@ -38,8 +38,8 @@ final class ProjectListPresentationTests: XCTestCase {
         var state = ProjectListViewState(); state.inactiveExpanded = true
         let sections = display(inspection(entries)).sections(state: state)
         XCTAssertEqual(sections.map(\.kind), [.attention, .custom, .default, .noActive])
-        XCTAssertEqual(sections.map(\.title), ["Needs attention", "Custom account", "Default account", "No active chats (1)"])
-        XCTAssertEqual(sections[1].subtitle, "Accounts selected for individual projects.")
+        XCTAssertEqual(sections.map(\.title), ["Needs attention", "Assigned connections", "Default connection", "No active chats (1)"])
+        XCTAssertEqual(sections[1].subtitle, "Connections chosen for individual projects.")
         XCTAssertEqual(sections[3].subtitle, "Projects with no chats or only archived chats.")
         XCTAssertEqual(sections[2].subtitle, "Saved default: Personal")
         XCTAssertEqual(sections[2].rows.map(\.accountText), ["Uses default", "Uses default"])
@@ -65,7 +65,7 @@ final class ProjectListPresentationTests: XCTestCase {
         XCTAssertEqual(missingBinding.issues.map(\.kind), [.policyUnknown, .targetMissing])
         XCTAssertEqual(sections[1].rows.map(\.id), ["d", "c"])
         XCTAssertEqual(sections[1].rows[0].issues.map(\.kind), [.discoveryMissing])
-        XCTAssertEqual(sections[1].rows[1].accountText, "Missing account target")
+        XCTAssertEqual(sections[1].rows[1].accountText, "Saved connection is missing")
         XCTAssertEqual(sections[1].rows[1].issues.map(\.kind), [.targetMissing])
     }
 
@@ -369,7 +369,7 @@ final class ProjectListPresentationTests: XCTestCase {
             XCTAssertEqual(row.issues.count, 1)
             XCTAssertEqual(row.issues.map(\.text), ["Running account target missing. Refresh to inspect the running assignment."])
             XCTAssertTrue(row.isActionable)
-            XCTAssertTrue(row.details.contains("Running: Missing account target"))
+            XCTAssertTrue(row.details.contains("Running: Saved connection is missing"))
             XCTAssertTrue(row.details.contains("Running route alias: lost-running"))
         }
     }
@@ -383,7 +383,7 @@ final class ProjectListPresentationTests: XCTestCase {
         XCTAssertEqual(row.runningStatus, .unconfirmed)
         XCTAssertEqual(row.issues.count, 3)
         XCTAssertEqual(Set(row.issues.map(\.kind)).count, 3)
-        XCTAssertTrue(row.issues.contains { $0.text == "Missing account target. Choose an existing account or Use default." })
+        XCTAssertTrue(row.issues.contains { $0.text == "Saved connection is missing. Choose a saved connection or Use default." })
         XCTAssertTrue(row.issues.contains { $0.text == "Running account target missing. Refresh to inspect the running assignment." })
     }
 

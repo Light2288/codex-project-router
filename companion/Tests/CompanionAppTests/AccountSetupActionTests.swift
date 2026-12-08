@@ -3,11 +3,13 @@ import AppKit
 import SwiftUI
 import Security
 import UniformTypeIdentifiers
+import Darwin
 @testable import CompanionCore
 @testable import CodexProjectRouter
 
 @MainActor final class AccountSetupActionTests: XCTestCase {
     func testDestinationInstructionsCopyWithoutChangingFileDialogActions() async throws {
+        try requireUnlockedNativeSession()
         try await withSetup { router, setup, backend in
             backend.snapshot.configuration = .init(state: "missing")
             backend.snapshot.context = nil
@@ -20,8 +22,8 @@ import UniformTypeIdentifiers
                 clipboard.restore(); host.close()
             }
             await host.settle()
-            let instructions = "Choose a new file in a private directory outside Git. The setup preview uses the compatible direct provider; this does not start routing or create the configuration."
-            try host.press(title: "Create private configuration…", in: host.window)
+            let instructions = "Choose a new file in a private directory outside Git. The preview uses the original Codex connection when it is compatible. Choosing a location does not create the setup or start the router."
+            try host.press(title: "Choose a different save location…", in: host.window)
             for _ in 0..<30 where !NSApp.windows.contains(where: { $0 is NSSavePanel && $0.isVisible }) { await host.settle() }
             let panel = try XCTUnwrap(NSApp.windows.compactMap { $0 as? NSSavePanel }.first { $0.isVisible })
             let destination = URL(fileURLWithPath: backend.preview.context.configPath).deletingLastPathComponent().appendingPathComponent("selected-config.json")
@@ -50,74 +52,466 @@ import UniformTypeIdentifiers
     }
 
     func testNativeDestinationConfirmationInvokesExistingSelectionCallback() async throws {
-        try await withSetup { router, setup, backend in
+        try requireUnlockedNativeSession()
+        try await withSetup { router, _, backend in
             backend.snapshot.configuration = .init(state: "missing")
             backend.snapshot.context = nil
             await router.refresh()
-            let host = NativeProjectHost(ControlsView(controller: router, navigation: QuitGuidanceNavigation(), accountSetup: setup))
+            let original = router.selectedConfiguration
+            let fixtureDirectory = router.setupWorkspaceRoot
+            let native = AccountMetadataSecurity()
+            let setup = AccountSetupController(router: router, backend: backend,
+                keychain: KeychainStore(security: native, companionPath: "/Synthetic.app/Contents/MacOS/Companion"), browseHome: fixtureDirectory)
+            let progress = SetupNavigation(router: router, setup: setup, workspace: SetupWorkspaceStore(root: fixtureDirectory))
+            defer {
+                XCTAssertEqual(native.queries, 0); XCTAssertEqual(native.creates, 0)
+                XCTAssertEqual(native.defaultDiscoveries, 0)
+            }
+            let state = fixtureDirectory.appendingPathComponent("companion/state.json"), stateBytes = try Data(contentsOf: state)
+            let providerDirectory = URL(fileURLWithPath: backend.preview.context.codexHome)
+            try FileManager.default.createDirectory(at: providerDirectory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            let provider = providerDirectory.appendingPathComponent("config.toml"), providerBytes = Data("synthetic-provider-must-stay-unchanged".utf8)
+            try providerBytes.write(to: provider)
+            let host = NativeProjectHost(ControlsView(controller: router, navigation: QuitGuidanceNavigation(), accountSetup: setup, setupNavigation: progress))
             defer {
                 for panel in NSApp.windows.compactMap({ $0 as? NSSavePanel }) where panel.isVisible { panel.cancel(nil) }
                 host.close()
             }
             await host.settle()
-            try host.press(title: "Create private configuration…", in: host.window)
+            try host.press(title: "Choose a different save location…", in: host.window)
             for _ in 0..<30 where !NSApp.windows.contains(where: { $0 is NSSavePanel && $0.isVisible }) { await host.settle() }
             let panel = try XCTUnwrap(NSApp.windows.compactMap { $0 as? NSSavePanel }.first { $0.isVisible })
             for _ in 0..<30 where panel.url == nil { await host.settle() }
             let directory = try XCTUnwrap(panel.url).deletingLastPathComponent()
-            // Save only chooses a nonexistent destination; the synthetic backend never writes it.
+            let folderIdentity = try identity(directory.path, directory: true)
+            guard directory.standardizedFileURL.path == directory.path, folderIdentity.st_mode & 0o7777 == 0o700 else {
+                XCTFail("Native destination preflight requires a canonical private owner-only folder")
+                throw CompanionError.privateState
+            }
+            func requireAbsent(_ path: URL) throws {
+                var info = stat()
+                guard lstat(path.path, &info) == -1, errno == ENOENT else {
+                    XCTFail("Native destination preflight requires absent configuration and recovery entries")
+                    throw CompanionError.privateState
+                }
+            }
+            let recoveryPaths = ["account-setup.json", ".activation.lock"].map { directory.appendingPathComponent($0) }
+            // This exercises filename/Save in the native initial folder. Folder
+            // navigation is separate; the preview creates no file in this folder.
+            for path in recoveryPaths { try requireAbsent(path) }
+            // Native Save chooses the pending location; final guide Save owns active selection.
             let destination = directory.appendingPathComponent("selection-check-\(UUID().uuidString).json")
-            XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
+            try requireAbsent(destination)
             backend.preview.context = .init(configPath: destination.path, codexHome: backend.preview.context.codexHome,
                 providerId: backend.preview.context.providerId, listenPort: backend.preview.context.listenPort)
             backend.preview.sourceKind = "missing"
             backend.preview.defaultAccountId = nil
             backend.preview.incomingCredential = nil
             try await host.confirmDestination(destination)
-            for _ in 0..<30 where router.selectedConfiguration != destination { await host.settle() }
-            XCTAssertEqual(router.selectedConfiguration, destination)
-            XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
+            for _ in 0..<30 where progress.destination != destination { await host.settle() }
+            XCTAssertEqual(panel.url?.resolvingSymlinksInPath(), destination, "Native Save must accept the entered filename in the independently observed initial folder")
+            XCTAssertFalse(panel.isVisible, "Native Save must finish the panel")
+            XCTAssertEqual(progress.destination, destination, progress.error ?? "No navigation error")
+            XCTAssertEqual(router.selectedConfiguration, original)
+            XCTAssertNotNil(progress.flow)
+            try sameIdentity(directory.path, folderIdentity, directory: true)
+            try requireAbsent(destination)
+            for path in recoveryPaths { try requireAbsent(path) }
+            XCTAssertEqual(try Data(contentsOf: state), stateBytes)
+            XCTAssertEqual(try Data(contentsOf: provider), providerBytes)
             XCTAssertEqual(backend.commits, 0)
             XCTAssertEqual(backend.activations, 0)
             XCTAssertEqual(backend.starts, 0)
         }
     }
 
-    func testInformationalTextCopiesAndNativeKeyRemainsConcealed() async throws {
-        try await withMetadataBrowser { host, native, backend in
-            let clipboard = NativeClipboard()
-            defer { clipboard.restore() }
-            let guidance = "Saving changes the private router configuration only. Credential access and upstream responses remain unverified. The next explicit Start uses these settings with project routing Off."
-            try host.selectText(guidance, range: NSRange(location: 0, length: guidance.utf16.count))
-            XCTAssertEqual(try host.copySelection(), guidance)
-            try host.selectText("No metadata lookup yet.", range: NSRange(location: 0, length: 23))
-            XCTAssertEqual(try host.copySelection(), "No metadata lookup yet.")
-            try host.press(title: "Enter new key…", in: host.window)
-            await host.settle()
-            let secure = try XCTUnwrap(host.elements().compactMap {
-                ($0.object as? NSCell)?.controlView as? NSSecureTextField ?? $0.object as? NSSecureTextField
-            }.first)
-            XCTAssertTrue(host.window.makeFirstResponder(secure))
-            let editor = try XCTUnwrap(secure.currentEditor() as? NSTextView)
-            editor.insertText("SYNTHETIC_SELECTION_KEY", replacementRange: editor.selectedRange())
-            editor.selectAll(nil)
-            XCTAssertFalse(try host.copySelection().contains("SYNTHETIC_SELECTION_KEY"))
-            XCTAssertFalse(host.text.contains("SYNTHETIC_SELECTION_KEY"))
-            let explanation = "The key is passed directly to native Keychain creation. No reveal control is provided."
-            try host.selectText(explanation, range: NSRange(location: 0, length: explanation.utf16.count))
-            XCTAssertEqual(try host.copySelection(), explanation)
-            try host.press(title: "Use existing item instead", in: host.window)
-            await host.settle()
-            XCTAssertFalse(host.text.contains("SYNTHETIC_SELECTION_KEY"))
-            XCTAssertEqual(native.creates, 0)
-            XCTAssertEqual(backend.commits, 0)
-            XCTAssertEqual(backend.activations, 0)
-            try host.snapshot("selectable-account", width: 650, height: 690)
+    func testValidationFocusesRelevantFieldAndRetainsOtherChoices() async throws {
+        try await withGuide { host, flow, _, _, _ in
+            try self.enterDetails(host)
+            try self.edit(host.find("setup-account-name"), value: "", host: host)
+            try host.press("setup-next"); await host.settle()
+            XCTAssertNotNil(host.find("setup-name-error"))
+            let nameElement = try XCTUnwrap(host.find("setup-account-name"))
+            let nameField = try XCTUnwrap((nameElement.object as? NSCell)?.controlView as? NSTextField ?? nameElement.object as? NSTextField)
+            XCTAssertNotNil(nameField.currentEditor())
+            XCTAssertTrue(host.window.firstResponder === nameField.currentEditor())
+            XCTAssertEqual(flow.form.accounts[0].upstreamBaseUrl, "https://work.example/api")
+            try self.edit(host.find("setup-account-name"), value: "Work", host: host)
+            try self.edit(host.find("setup-api-address"), value: "not an address", host: host)
+            try host.press("setup-next"); await host.settle()
+            XCTAssertNotNil(host.find("setup-address-error"))
+            let addressElement = try XCTUnwrap(host.find("setup-api-address"))
+            let addressField = try XCTUnwrap((addressElement.object as? NSCell)?.controlView as? NSTextField ?? addressElement.object as? NSTextField)
+            XCTAssertTrue(host.window.firstResponder === addressField.currentEditor())
+            XCTAssertEqual(flow.form.accounts[0].displayName, "Work")
+            XCTAssertEqual(flow.step, .accountDetails(flow.form.accounts[0].id))
+            try self.assertVisible("setup-address-error", host: host)
+            try await self.capture("guide-field-error", host: host)
+        }
+    }
+    func testGuideUsesNativeFieldsRadioChoicesAndConcealedPasteInBothStyles() async throws {
+        for style in [AccountSetupView.PresentationStyle.inline, .sheet] {
+            try await withGuide(style: style) { host, flow, native, backend, actions in
+                XCTAssertTrue(host.text.contains("Connection name")); XCTAssertTrue(host.text.contains("API address"))
+                XCTAssertEqual(flow.form.accounts[0].displayName, ""); XCTAssertEqual(flow.form.accounts[0].upstreamBaseUrl, "")
+                try self.enterDetails(host)
+                try host.press("setup-next"); await host.settle()
+                XCTAssertTrue(host.text.contains("Choose the API key for Work"))
+                XCTAssertNotNil(host.find("keychain-lookup")); XCTAssertNil(host.find("keychain-service-filter"))
+                let pasteChoice = try XCTUnwrap(host.elements().first { $0.accessibilityRole() == .radioButton && ($0.accessibilityLabel() == "Paste an API key" || $0.accessibilityTitle() == "Paste an API key") })
+                let savedChoice = try XCTUnwrap(host.elements().first { $0.accessibilityRole() == .radioButton && ($0.accessibilityLabel() == "Use a saved key" || $0.accessibilityTitle() == "Use a saved key") })
+                XCTAssertEqual(savedChoice.accessibilityFrame().midY, pasteChoice.accessibilityFrame().midY, accuracy: 2, "Both methods stay discoverable above the active fields")
+                XCTAssertLessThan(try XCTUnwrap(host.find("keychain-lookup")).accessibilityFrame().maxY, savedChoice.accessibilityFrame().minY)
+                XCTAssertFalse(host.text.contains("Use selected item for")); XCTAssertFalse(host.text.contains("No outgoing credential selected"))
+                try self.selectMethod("Paste an API key", host: host); await host.settle()
+                let field = try XCTUnwrap(host.find("account-pasted-key"))
+                let option = try XCTUnwrap(host.elements().first { $0.accessibilityLabel() == "Paste an API key" || $0.accessibilityTitle() == "Paste an API key" })
+                XCTAssertLessThan(field.accessibilityFrame().maxY, option.accessibilityFrame().maxY)
+                XCTAssertGreaterThan(field.accessibilityFrame().minY, host.window.frame.minY + 80)
+                XCTAssertNil(host.find("keychain-lookup"))
+                try self.edit(field, value: "SYNTHETIC_GUIDE_KEY", host: host)
+                let clipboard = NativeClipboard(); defer { clipboard.restore() }
+                let secure = try XCTUnwrap((field.object as? NSCell)?.controlView as? NSSecureTextField ?? field.object as? NSSecureTextField)
+                let editor = try XCTUnwrap(secure.currentEditor() as? NSTextView); editor.selectAll(nil)
+                XCTAssertFalse(try host.copySelection().contains("SYNTHETIC_GUIDE_KEY"))
+                XCTAssertFalse(host.text.contains("SYNTHETIC_GUIDE_KEY"))
+                let explanation = "This key will be saved in macOS Keychain when you save setup."
+                try host.selectText(explanation, range: NSRange(location: 0, length: explanation.utf16.count))
+                XCTAssertEqual(try host.copySelection(), explanation)
+                try await self.capture("guide-paste-\(style)", host: host)
+                try host.pressKey("[", keyCode: 33, in: host.window, modifiers: .command); await host.settle()
+                XCTAssertEqual(flow.step, .accountDetails(flow.form.accounts[0].id), "Command-[ returns to account details")
+                try host.press("setup-next"); await host.settle()
+                XCTAssertEqual(flow.secret.value, "SYNTHETIC_GUIDE_KEY", "Same-session navigation retains concealed entry")
+                try self.selectMethod("Use a saved key", host: host); await host.settle()
+                XCTAssertEqual(flow.secret.value, "")
+                XCTAssertEqual(actions.saves, 0); XCTAssertEqual(native.creates, 0); XCTAssertEqual(backend.commits, 0)
+            }
         }
     }
 
+    func testNativeSavedKeySelectionReachesReviewAndParentSaveWithoutActivation() async throws {
+        try await withGuide { host, flow, native, backend, actions in
+            try self.enterDetails(host); try host.press("setup-next"); await host.settle()
+            native.rows = [[kSecAttrService as String: "Work service", kSecAttrAccount as String: "Work account"], [:]]
+            try host.press("keychain-lookup"); await self.waitFor("1 saved key found", host: host)
+            XCTAssertTrue(host.text.contains("/synthetic/items.keychain-db")); XCTAssertTrue(host.text.contains("1 item could not be listed"))
+            XCTAssertNil(flow.form.accounts[0].credential)
+            host.window.setContentSize(NSSize(width: 600, height: 560)); await host.settle()
+            for title in ["Use a saved key", "Paste an API key"] {
+                let choice = try XCTUnwrap(host.elements().first { $0.accessibilityRole() == .radioButton && ($0.accessibilityLabel() == title || $0.accessibilityTitle() == title) })
+                try self.assertVisible(choice, identifier: title, host: host)
+            }
+            try await self.capture("guide-saved", host: host)
+            try host.press("keychain-use-0"); await host.settle()
+            XCTAssertEqual(flow.form.accounts[0].credential?.service, "Work service")
+            XCTAssertEqual(flow.form.incomingSelection?.service, "Incoming")
+            try host.pressKey("\r", keyCode: 36, in: host.window); await host.settle()
+            XCTAssertTrue(host.text.contains("Review and save")); XCTAssertEqual(backend.commits, 0)
+            XCTAssertTrue(host.text.contains("API address: https://work.example/api"))
+            XCTAssertTrue(host.text.contains("Codex's connection key"))
+            XCTAssertTrue(host.text.contains("Service: Work service"))
+            XCTAssertTrue(host.text.contains("Default connection:"))
+            XCTAssertTrue(host.text.contains("Save location: " + backend.preview.context.configPath))
+            try await self.capture("guide-review", host: host)
+            try host.press("setup-save"); await host.settle()
+            XCTAssertEqual(actions.saves, 1); XCTAssertEqual(backend.commits, 0)
+            XCTAssertEqual(native.creates, 0); XCTAssertEqual(backend.starts, 0); XCTAssertEqual(backend.activations, 0)
+        }
+    }
+
+    func testOriginalSuggestionDoesNotChooseOutgoingKeyOrDefault() async throws {
+        try await withGuide(firstSetup: true) { host, flow, native, backend, actions in
+            XCTAssertTrue(host.text.contains("The key Codex already uses"))
+            XCTAssertTrue(host.text.contains("choose the key for your project connection separately"))
+            try host.press("codex-find-key"); await self.waitFor("could not recognize", host: host)
+            XCTAssertNotNil(host.find("keychain-lookup")); XCTAssertFalse(flow.form.incomingConfirmed)
+            native.rows = [[kSecAttrService as String: "Desktop", kSecAttrAccount as String: "Original"]]
+            try host.press("keychain-lookup"); await self.waitFor("1 saved key found", host: host)
+            XCTAssertFalse(flow.form.incomingConfirmed)
+            try host.press("keychain-use-0"); await host.settle()
+            XCTAssertTrue(flow.form.incomingConfirmed)
+            XCTAssertNil(flow.form.accounts.first?.credential)
+            XCTAssertTrue(flow.form.defaultSelection.isEmpty)
+            try host.press("setup-next"); await host.settle(); try self.enterDetails(host)
+            try host.press("setup-next"); await host.settle()
+            try host.press("account-use-codex-key"); await host.settle()
+            try host.press("setup-next"); await host.settle()
+            XCTAssertTrue(flow.form.defaultSelection.isEmpty)
+            XCTAssertFalse(host.text.contains("No default")); XCTAssertNil(host.find("setup-save"))
+            try host.pressKey("\r", keyCode: 36, in: host.window); await host.settle()
+            XCTAssertEqual(flow.form.defaultSelection, flow.form.accounts[0].id)
+            try host.press("setup-next"); await host.settle()
+            XCTAssertTrue(host.text.contains("Review and save")); XCTAssertNotNil(host.find("setup-save"))
+            XCTAssertEqual(backend.commits, 0); XCTAssertEqual(actions.saves, 0)
+        }
+    }
+
+    func testLateSearchCannotSelectAfterMethodOrContextChanges() async throws {
+        try await withGuide { host, flow, native, _, _ in
+            try self.enterDetails(host); try host.press("setup-next"); await host.settle()
+            let entered = self.expectation(description: "Held native metadata")
+            let gate = DispatchSemaphore(value: 0); native.gate = gate; native.entered = { entered.fulfill() }
+            native.rows = [[kSecAttrService as String: "Obsolete", kSecAttrAccount as String: "Obsolete"]]
+            try host.press("keychain-lookup"); await self.fulfillment(of: [entered], timeout: 3)
+            await host.settle(); XCTAssertTrue(host.text.contains("Looking for saved keys"))
+            XCTAssertTrue(host.text.contains("Searching: /synthetic/items.keychain-db"), "The waiting search must show its resolved scope")
+            try self.selectMethod("Paste an API key", host: host); await host.settle()
+            gate.signal(); native.gate = nil; native.entered = nil
+            await host.settle(); await host.settle()
+            XCTAssertNil(flow.form.accounts[0].credential?.service == "Obsolete" ? flow.form.accounts[0].credential : nil)
+            XCTAssertFalse(host.text.contains("Obsolete")); XCTAssertNil(host.find("keychain-use-0"))
+            try host.press("setup-back"); await host.settle()
+            XCTAssertTrue(host.text.contains("Name and address")); XCTAssertFalse(host.text.contains("saved key found"))
+        }
+    }
+
+    func testBrowserOutcomesAndFooterErrorsStayVisibleAtMinimumSize() async throws {
+        try await withGuide { host, _, native, backend, actions in
+            host.window.setContentSize(NSSize(width: 600, height: 560)); await host.settle()
+            try host.press("setup-next"); await self.waitFor("unique connection name", host: host)
+            try self.assertVisible("setup-name-error", host: host)
+            try self.assertFeedbackFocused("setup-account-name", host: host)
+            try self.enterDetails(host); try host.press("setup-next"); await host.settle()
+            try host.press("keychain-lookup"); await self.waitFor("No saved keys found", host: host)
+            XCTAssertTrue(host.text.contains("Paste an API key"))
+            for (failure, guidance) in [(KeychainError.ambiguous, "More than one"), (.nativeStatus(errSecInteractionNotAllowed), "could not access"), (.unsupported, "cannot use this Keychain")] {
+                native.failure = failure
+                try host.press("keychain-lookup"); await self.waitFor(guidance, host: host)
+                XCTAssertNil(host.find("keychain-use-0")); try self.assertVisible("keychain-feedback", host: host)
+                try self.assertFeedbackFocused("keychain-feedback", host: host)
+                try await self.capture("guide-error-\(guidance.prefix(5))", host: host)
+            }
+            native.failure = nil
+            native.rows = [[kSecAttrService as String: "Saved", kSecAttrAccount as String: "Work"]]
+            try host.press("keychain-lookup"); await self.waitFor("1 saved key found", host: host)
+            try host.press("keychain-use-0"); await host.settle(); try host.press("setup-next"); await host.settle()
+            actions.performSave = true
+            backend.preview.configurationRevision = "source-changed-before-final-save"
+            try host.press("setup-save"); await self.waitFor("connection settings changed", host: host)
+            try self.assertVisible("setup-feedback", host: host)
+            try self.assertFeedbackFocused("setup-feedback", host: host)
+            try await self.capture("guide-final-save-error", host: host)
+        }
+    }
+
+    func testRecognizedSuggestionReportsFoundEmptyAndAmbiguousWithoutChoosingItself() async throws {
+        try await withGuide(firstSetup: true, recognizedHint: true) { host, flow, native, _, _ in
+            native.rows = [[kSecAttrService as String: "Desktop", kSecAttrAccount as String: "Original"]]
+            try host.press("codex-find-key"); await self.waitFor("Suggested key found", host: host)
+            XCTAssertFalse(flow.form.incomingConfirmed); XCTAssertEqual(native.queries, 1)
+            XCTAssertTrue(host.text.contains("/synthetic/items.keychain-db"))
+            try host.press("codex-confirm-suggestion"); await host.settle()
+            XCTAssertTrue(flow.form.incomingConfirmed); XCTAssertEqual(native.queries, 1)
+            native.rows = []
+            try host.press("codex-find-key"); await self.waitFor("No matching saved key", host: host)
+            XCTAssertNotNil(host.find("keychain-lookup"))
+            native.rows = Array(repeating: [kSecAttrService as String: "Desktop", kSecAttrAccount as String: "Original"], count: 2)
+            try host.press("codex-find-key"); await self.waitFor("More than one", host: host)
+            XCTAssertTrue(host.text.contains("manually below")); XCTAssertNil(host.find("codex-confirm-suggestion"))
+            try self.assertVisible("codex-key-feedback", host: host)
+            try self.assertFeedbackFocused("codex-key-feedback", host: host)
+            XCTAssertEqual(native.queries, 3)
+        }
+    }
+
+    func testChangedFiltersAndStepsDiscardHeldResultsAndKeepRequestedScope() async throws {
+        try await withGuide { host, flow, native, _, _ in
+            try self.enterDetails(host); try host.press("setup-next"); await host.settle()
+            let advanced = try XCTUnwrap(host.elements().first { $0.accessibilityLabel() == "Advanced search options" && $0.accessibilityRole() == .disclosureTriangle })
+            XCTAssertTrue(advanced.accessibilityPerformPress()); await host.settle()
+            try self.edit(host.find("keychain-service-filter"), value: "Initial service", host: host)
+            try self.edit(host.find("keychain-account-filter"), value: "Initial account", host: host)
+            try self.edit(host.find("keychain-path-filter"), value: "/synthetic/other.keychain-db", host: host)
+            _ = host.window.makeFirstResponder(host.window.contentView); await host.settle()
+            let entered = self.expectation(description: "Captured explicit query"), gate = DispatchSemaphore(value: 0)
+            native.entered = { entered.fulfill() }; native.gate = gate
+            native.rows = [[kSecAttrService as String: "Initial service", kSecAttrAccount as String: "Initial account"]]
+            try host.press("keychain-lookup"); await self.fulfillment(of: [entered], timeout: 3); await host.settle()
+            XCTAssertFalse(try XCTUnwrap(host.find("keychain-lookup")).isAccessibilityEnabled())
+            try self.edit(host.find("keychain-service-filter"), value: "Changed service", host: host)
+            _ = host.window.makeFirstResponder(host.window.contentView); await host.settle()
+            gate.signal(); native.gate = nil; native.entered = nil
+            await host.settle(); await host.settle()
+            XCTAssertTrue(host.text.contains("Search options changed")); XCTAssertNil(host.find("keychain-use-0"))
+            XCTAssertEqual(native.lastQuery?[kSecAttrService as String] as? String, "Initial service")
+            XCTAssertEqual(native.lastQuery?[kSecAttrAccount as String] as? String, "Initial account")
+            XCTAssertEqual(native.lastPath, "/synthetic/other.keychain-db")
+            XCTAssertNil(flow.form.accounts[0].credential)
+            let enteredAgain = self.expectation(description: "Held query across Back"), secondGate = DispatchSemaphore(value: 0)
+            native.entered = { enteredAgain.fulfill() }; native.gate = secondGate
+            try host.press("keychain-lookup"); await self.fulfillment(of: [enteredAgain], timeout: 3)
+            try host.press("setup-back"); await host.settle(); try host.press("setup-next"); await host.settle()
+            secondGate.signal(); native.gate = nil; native.entered = nil
+            await host.settle(); await host.settle()
+            XCTAssertNil(host.find("keychain-use-0")); XCTAssertNil(flow.form.accounts[0].credential)
+            XCTAssertEqual(native.queries, 2)
+        }
+    }
+
+    func testHeldLookupCannotApplyToNextImportedAccount() async throws {
+        try await withGuide(importedAccounts: true) { host, flow, native, _, _ in
+            let entered = self.expectation(description: "First-account query"), gate = DispatchSemaphore(value: 0)
+            native.gate = gate; native.entered = { entered.fulfill() }
+            native.rows = [[kSecAttrService as String: "First only", kSecAttrAccount as String: "First only"]]
+            try host.press("keychain-lookup"); await self.fulfillment(of: [entered], timeout: 3)
+            try host.press("account-use-codex-key"); await host.settle(); try host.press("setup-next"); await host.settle()
+            XCTAssertTrue(host.text.contains("Choose the API key for Second"))
+            gate.signal(); native.gate = nil; native.entered = nil
+            await host.settle(); await host.settle()
+            XCTAssertNil(flow.form.accounts[1].credential); XCTAssertNil(host.find("keychain-use-0"))
+            XCTAssertFalse(host.text.contains("First only"))
+        }
+    }
+
+    func testPastedFirstImportKeySurvivesSavedChoiceForSecondAccount() async throws {
+        try await withGuide(importedAccounts: true) { host, flow, _, _, actions in
+            try self.selectMethod("Paste an API key", host: host); await host.settle()
+            try self.edit(host.find("account-pasted-key"), value: "SYNTHETIC_FIRST_ACCOUNT", host: host)
+            try host.press("setup-next"); await host.settle()
+            XCTAssertTrue(host.text.contains("Choose the API key for Second"))
+            XCTAssertEqual(flow.secret.value, "SYNTHETIC_FIRST_ACCOUNT")
+            try host.press("account-use-codex-key"); await host.settle()
+            XCTAssertEqual(flow.secret.value, "SYNTHETIC_FIRST_ACCOUNT")
+            try host.press("setup-finish-later"); await host.settle()
+            XCTAssertEqual(flow.secret.value, ""); XCTAssertEqual(actions.pauses, 1)
+        }
+    }
+
+    func testPastedKeyUsesExplicitLocationWhenDefaultIsUnsupportedAndEndsAtReview() async throws {
+        try await withGuide { host, flow, native, _, actions in
+            try self.enterDetails(host); try host.press("setup-next"); await host.settle()
+            native.defaultFailure = .unsupported
+            try self.selectMethod("Paste an API key", host: host); await self.waitFor("default Keychain could not be chosen", host: host)
+            XCTAssertNotNil(host.find("new-key-location"))
+            try self.edit(host.find("new-key-location"), value: "/synthetic/other-owned.keychain-db", host: host)
+            try self.edit(host.find("account-pasted-key"), value: "SYNTHETIC_EXPLICIT_GUIDE", host: host)
+            _ = host.window.makeFirstResponder(host.window.contentView); await host.settle()
+            try host.press("setup-next"); await host.settle()
+            XCTAssertTrue(host.text.contains("Review and save")); XCTAssertTrue(host.text.contains("New key to be saved in Keychain"))
+            XCTAssertTrue(host.text.contains("/synthetic/other-owned.keychain-db")); XCTAssertFalse(host.text.contains("SYNTHETIC_EXPLICIT_GUIDE"))
+            try host.press("setup-save"); await host.settle()
+            XCTAssertEqual(actions.saves, 1); XCTAssertEqual(native.creates, 0)
+            try host.pressKey("\u{1b}", keyCode: 53, in: host.window); await host.settle()
+            XCTAssertEqual(actions.closes, 1); XCTAssertEqual(flow.secret.value, "")
+        }
+    }
+
+    func testPressingSelectedPasteMethodKeepsPendingLocationDiscoveryAndReachesReview() async throws {
+        try await withGuide { host, flow, native, _, _ in
+            try self.enterDetails(host); try host.press("setup-next"); await host.settle()
+            let entered = self.expectation(description: "Held default Keychain discovery")
+            let gate = DispatchSemaphore(value: 0)
+            native.defaultGate = gate; native.defaultEntered = { entered.fulfill() }
+            try self.selectMethod("Paste an API key", host: host)
+            await self.fulfillment(of: [entered], timeout: 3); await host.settle()
+            XCTAssertTrue(host.text.contains("Choosing a supported user Keychain"))
+            try self.selectMethod("Paste an API key", host: host); await host.settle()
+            XCTAssertTrue(host.text.contains("Choosing a supported user Keychain"), "Pressing the selected method must preserve waiting feedback")
+            try self.edit(host.find("account-pasted-key"), value: "SYNTHETIC_PENDING_LOCATION", host: host)
+            _ = host.window.makeFirstResponder(host.window.contentView)
+            gate.signal(); native.defaultGate = nil; native.defaultEntered = nil
+            for _ in 0..<20 where flow.form.nativeAccountID == nil { await host.settle() }
+            let accountID = flow.form.accounts[0].id
+            XCTAssertEqual(flow.form.nativeAccountID, accountID, "The in-flight discovery must still install its generated reference")
+            XCTAssertEqual(flow.form.accounts[0].credential?.keychainPath, "/synthetic/items.keychain-db")
+            XCTAssertEqual(native.defaultDiscoveries, 1, "A repeated method choice must not launch another lookup")
+            try host.press("setup-next"); await host.settle()
+            XCTAssertEqual(flow.step, .review)
+            XCTAssertTrue(host.text.contains("New key to be saved in Keychain"))
+            XCTAssertEqual(native.creates, 0)
+        }
+    }
+
+    private func enterDetails(_ host: NativeProjectHost) throws {
+        try edit(host.find("setup-account-name"), value: "Work", host: host)
+        try edit(host.find("setup-api-address"), value: "https://work.example/api", host: host)
+        _ = host.window.makeFirstResponder(host.window.contentView)
+    }
+    private func selectMethod(_ title: String, host: NativeProjectHost) throws {
+        let radio = try XCTUnwrap(host.elements().first { $0.accessibilityRole() == .radioButton && ($0.accessibilityTitle() == title || $0.accessibilityLabel() == title) }, "Missing native radio \(title)")
+        if let button = radio.object as? NSButton ?? (radio.object as? NSCell)?.controlView as? NSButton {
+            button.performClick(nil)
+            XCTAssertEqual(button.state, .on)
+        } else { XCTAssertTrue(radio.accessibilityPerformPress()) }
+    }
+    private func edit(_ element: NativeAXElement?, value: String, host: NativeProjectHost) throws {
+        let element = try XCTUnwrap(element)
+        let field = try XCTUnwrap((element.object as? NSCell)?.controlView as? NSTextField ?? element.object as? NSTextField)
+        XCTAssertTrue(host.window.makeFirstResponder(field))
+        let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
+        editor.selectAll(nil); editor.insertText(value, replacementRange: editor.selectedRange())
+    }
+    private func waitFor(_ text: String, host: NativeProjectHost) async {
+        for _ in 0..<30 { await host.settle(); if host.text.contains(text) { return } }
+        XCTFail("Missing guide feedback \(text). Tree: \(host.text)")
+    }
+    private func assertVisible(_ identifier: String, host: NativeProjectHost) throws {
+        let item = try XCTUnwrap(host.find(identifier))
+        try assertVisible(item, identifier: identifier, host: host)
+    }
+    private func assertFeedbackFocused(_ id: String, host: NativeProjectHost) throws {
+        let item = try XCTUnwrap(host.find(id))
+        let field = try XCTUnwrap(item.object as? NSTextField ?? (item.object as? NSCell)?.controlView as? NSTextField)
+        XCTAssertTrue(host.window.firstResponder === field || (field.currentEditor() != nil && host.window.firstResponder === field.currentEditor()), "Feedback must receive native keyboard focus")
+    }
+    private func assertVisible(_ item: NativeAXElement, identifier: String, host: NativeProjectHost) throws {
+        let content = try XCTUnwrap(host.window.contentView)
+        func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
+        let area: NSView
+        if identifier == "setup-feedback" { area = content }
+        else { area = try XCTUnwrap(descendants(content).compactMap { $0 as? NSScrollView }.first).contentView }
+        let visible = host.window.convertToScreen(area.convert(area.bounds, to: nil))
+        XCTAssertTrue(visible.contains(item.accessibilityFrame()), "Feedback must be visible: \(identifier)")
+    }
+    private func capture(_ name: String, host: NativeProjectHost) async throws {
+        for (suffix, width, height) in [("normal", CGFloat(650), CGFloat(690)), ("minimum", 600, 560)] {
+            host.window.setContentSize(NSSize(width: width, height: height)); await host.settle()
+            try host.snapshot("\(name)-\(suffix)", width: width, height: height)
+        }
+    }
+    private func withGuide(style: AccountSetupView.PresentationStyle = .inline, firstSetup: Bool = false, recognizedHint: Bool = false, importedAccounts: Bool = false,
+                           _ body: (NativeProjectHost, AccountSetupFlow, AccountMetadataSecurity, AppAccountBackend, GuideActions) async throws -> Void) async throws {
+        let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("guide-app-\(UUID())")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer { do { try FileManager.default.removeItem(at: root) } catch { XCTFail("Guide fixture cleanup failed: \(error)") } }
+        let backend = AppAccountBackend(root: root)
+        if firstSetup {
+            backend.preview.sourceKind = "missing"; backend.preview.incomingCredential = nil
+            backend.preview.defaultAccountId = nil; backend.preview.accounts = []
+        }
+        if recognizedHint { backend.preview.incomingHint = .init(service: "Desktop", account: "Original") }
+        if importedAccounts {
+            backend.preview.sourceKind = "enabled"; backend.preview.defaultAccountId = nil
+            backend.preview.accounts[0].credential = nil; backend.preview.accounts[0].displayName = "First"
+            backend.preview.accounts.append(.init(id: "22222222-2222-4222-8222-222222222222", displayName: "Second", upstreamBaseUrl: "https://second.example/v1", credential: nil, sourceAlias: "second"))
+        }
+        let store = PrivateStore(directory: root.appendingPathComponent("companion"))
+        try store.save(.init(selectedConfigurationPath: backend.preview.context.configPath))
+        let router = RouterController(backend: backend, store: store, browseHome: root)
+        let native = AccountMetadataSecurity()
+        let setup = AccountSetupController(router: router, backend: backend,
+            keychain: KeychainStore(security: native, companionPath: "/Synthetic.app/Contents/MacOS/Companion"), browseHome: root)
+        await router.refresh(); await setup.refresh()
+        let flow = AccountSetupFlow(preview: try XCTUnwrap(setup.preview), intent: importedAccounts ? .importConfiguration : .add), actions = GuideActions()
+        let host = NativeProjectHost(AccountSetupView(router: router, setup: setup, flow: flow, style: style,
+            onSave: {
+                actions.saves += 1
+                if actions.performSave {
+                    do {
+                        let submission = try flow.form.prepareSave(entry: &flow.secret)
+                        Task { await setup.save(submission.change, creatingCredentialFor: submission.accountID, secret: submission.secret) }
+                    } catch { XCTFail("Synthetic parent could not prepare valid submission: \(error)") }
+                }
+            }, onFinishLater: { actions.pauses += 1 }, onClose: { actions.closes += 1 }))
+        defer { native.gate?.signal(); native.defaultGate?.signal(); host.close() }
+        await host.settle(); try await body(host, flow, native, backend, actions)
+        XCTAssertEqual(native.creates, 0); XCTAssertEqual(backend.commits, 0)
+        XCTAssertEqual(backend.starts, 0); XCTAssertEqual(backend.activations, 0)
+    }
+
     private func withSetup(_ body: (RouterController, AccountSetupController, AppAccountBackend) async throws -> Void) async throws {
-        let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("account-app-\(UUID())")
+        let root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Caches/account-app-\(UUID())")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer {
             do { try FileManager.default.removeItem(at: root) }
@@ -131,126 +525,22 @@ import UniformTypeIdentifiers
         await router.refresh(); await setup.refresh()
         try await body(router, setup, backend)
     }
-    private func withMetadataBrowser(_ body: (NativeProjectHost, AccountMetadataSecurity, AppAccountBackend) async throws -> Void) async throws {
-        let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("metadata-app-\(UUID())")
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-        defer {
-            do { try FileManager.default.removeItem(at: root) }
-            catch { XCTFail("Synthetic metadata fixture cleanup failed: \(error)") }
-        }
-        let backend = AppAccountBackend(root: root), store = PrivateStore(directory: root.appendingPathComponent("companion"))
-        try store.save(.init(selectedConfigurationPath: backend.preview.context.configPath))
-        let router = RouterController(backend: backend, store: store, browseHome: root)
-        let native = AccountMetadataSecurity()
-        let keychain = KeychainStore(security: native, companionPath: "/Synthetic.app/Contents/MacOS/Companion")
-        let setup = AccountSetupController(router: router, backend: backend, keychain: keychain, browseHome: root)
-        await router.refresh(); await setup.refresh()
-        let host = NativeProjectHost(AccountSetupView(router: router, setup: setup, intent: .add))
-        defer { native.gate?.signal(); host.close() }
-        await host.settle()
-        try host.press(title: "Choose existing item…", in: host.window)
-        await host.settle()
-        try await body(host, native, backend)
-        XCTAssertEqual(native.creates, 0); XCTAssertEqual(backend.commits, 0); XCTAssertEqual(backend.starts, 0)
-        XCTAssertEqual(backend.activations, 0)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: backend.preview.context.configPath))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("account-setup.json").path))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent(".activation.lock").path))
-    }
-    private func waitForMetadata(_ text: String, host: NativeProjectHost) async {
-        for _ in 0..<30 {
-            await host.settle()
-            if host.text.contains(text) { return }
-        }
-        XCTFail("Missing metadata status \(text). Tree: \(host.text)")
-    }
-    private func editMetadataField(_ element: NativeAXElement?, value: String, host: NativeProjectHost) throws {
-        let element = try XCTUnwrap(element)
-        let field = try XCTUnwrap((element.object as? NSCell)?.controlView as? NSTextField ?? element.object as? NSTextField)
-        XCTAssertTrue(host.window.makeFirstResponder(field))
-        let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
-        editor.selectAll(nil); editor.insertText(value, replacementRange: editor.selectedRange())
-    }
-    private func snapshotMetadata(_ name: String, host: NativeProjectHost) async throws {
-        host.window.setContentSize(NSSize(width: 650, height: 690))
-        await host.settle()
-        func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
-        let content = try XCTUnwrap(host.window.contentView)
-        let scroll = try XCTUnwrap(descendants(content).compactMap { $0 as? NSScrollView }.first)
-        let document = try XCTUnwrap(scroll.documentView)
-        let status = try XCTUnwrap(host.find("keychain-lookup-status"))
-        let first = try XCTUnwrap(host.find("keychain-service-filter"))
-        let use = try XCTUnwrap(host.find("keychain-use-reference"))
-        let target = first.accessibilityFrame().union(status.accessibilityFrame()).union(use.accessibilityFrame())
-        let local = document.convert(host.window.convertFromScreen(target), from: nil)
-        document.scrollToVisible(local.insetBy(dx: 0, dy: -20))
-        await host.settle()
-        let visible = host.window.convertToScreen(scroll.contentView.convert(scroll.contentView.bounds, to: nil))
-        XCTAssertTrue(visible.contains(status.accessibilityFrame()), "Lookup explanation must be reachable through scrolling")
-        XCTAssertTrue(visible.contains(use.accessibilityFrame()), "Use action must remain reachable")
-        try host.snapshot(name, width: 650, height: 690)
-    }
-    func testMetadataBrowserClearsStaleEvidenceWithoutApplyingReferences() async throws {
-        try await withMetadataBrowser { host, native, backend in
-            let before = backend.preview
-            let nameField = host.elements().first {
-                let field = ($0.object as? NSCell)?.controlView as? NSTextField ?? $0.object as? NSTextField
-                return field?.placeholderString == "Account display name"
-            }
-            try self.editMetadataField(nameField, value: "Draft preserved", host: host)
-            native.rows = [[kSecAttrService as String: "Synthetic service", kSecAttrAccount as String: "Synthetic account"], [:]]
-            try host.press("keychain-lookup")
-            await self.waitForMetadata("1 unsupported item omitted", host: host)
-            XCTAssertTrue(host.text.contains("1 match."))
-            XCTAssertFalse(try XCTUnwrap(host.find("keychain-use-reference")).isAccessibilityEnabled())
-            XCTAssertTrue(host.text.contains("No outgoing credential selected"))
-            try await self.snapshotMetadata("keychain-mixed-results", host: host)
-            native.rows = [[:], [:]]
-            try host.press("keychain-lookup")
-            await self.waitForMetadata("2 unsupported items omitted", host: host)
-            XCTAssertTrue(host.text.contains("0 matches."))
-            try await self.snapshotMetadata("keychain-omitted-only", host: host)
-            native.rows = []
-            try host.press("keychain-lookup")
-            await self.waitForMetadata("completed: 0 matches", host: host)
-            XCTAssertFalse(host.text.contains("unsupported items omitted"))
-            native.rows = [[kSecAttrService as String: "Synthetic service", kSecAttrAccount as String: "Synthetic account"], [:]]
-            try host.press("keychain-lookup")
-            await self.waitForMetadata("1 unsupported item omitted", host: host)
-            native.failure = .nativeStatus(errSecInteractionNotAllowed)
-            try host.press("keychain-lookup")
-            await self.waitForMetadata("Metadata lookup failed", host: host)
-            XCTAssertTrue(host.text.contains("Entries supplied to Matching item: 0"))
-            XCTAssertFalse(host.text.contains("unsupported item omitted"))
-            XCTAssertFalse(try XCTUnwrap(host.find("keychain-use-reference")).isAccessibilityEnabled())
-            XCTAssertTrue(host.text.contains("Draft preserved"))
-            XCTAssertEqual(backend.preview, before)
-            try await self.snapshotMetadata("keychain-failed", host: host)
+    func testFlowNavigationAndPausingNeverMutateBackendOrCreateItems() async throws {
+        try await withSetup { _, setup, backend in
+            var source = try XCTUnwrap(setup.preview)
+            source.configurationRevision = String(repeating: "a", count: 64)
+            source.incomingHint = .init(service: "desktop", account: "original")
+            let flow = AccountSetupFlow(preview: source, intent: .add)
+            let id = flow.form.accounts[0].id
+            flow.form.accounts[0].displayName = "Work"; flow.form.accounts[0].upstreamBaseUrl = "https://work.example/api"
+            try flow.next(); flow.selectKeyMethod(.savedItem, for: id)
+            flow.form.accounts[0].credential = .init(keychainPath: "/synthetic/items.keychain-db", service: "Work", account: "Work")
+            try flow.next(); flow.back(); try flow.next()
+            _ = try flow.makeDraft(id: UUID()); flow.clearSecret()
+            XCTAssertEqual(backend.commits, 0); XCTAssertEqual(backend.starts, 0); XCTAssertEqual(backend.activations, 0)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: backend.preview.context.configPath))
         }
     }
-    func testMetadataBrowserCapturesScopeWhileFiltersChange() async throws {
-        try await withMetadataBrowser { host, native, backend in
-            let entered = self.expectation(description: "Held metadata query")
-            let gate = DispatchSemaphore(value: 0)
-            native.gate = gate; native.entered = { entered.fulfill() }
-            native.rows = [[:]]
-            try host.press("keychain-lookup")
-            await self.fulfillment(of: [entered], timeout: 3)
-            await host.settle()
-            XCTAssertTrue(host.text.contains("waiting for the result"))
-            XCTAssertFalse(try XCTUnwrap(host.find("keychain-use-reference")).isAccessibilityEnabled())
-            XCTAssertTrue(host.text.contains("Entries supplied to Matching item: 0"))
-            try self.editMetadataField(host.find("keychain-service-filter"), value: "edited-during-query", host: host)
-            try await self.snapshotMetadata("keychain-pending", host: host)
-            gate.signal()
-            await self.waitForMetadata("1 unsupported item omitted", host: host)
-            XCTAssertTrue(host.text.contains("any service"))
-            XCTAssertFalse(host.text.contains("service filter supplied"))
-            XCTAssertNil(native.lastQuery?[kSecAttrService as String])
-            XCTAssertEqual(backend.commits, 0)
-        }
-    }
-
     func testAddingThroughFormPreservesDefaultAndBindingsWithoutActivation() async throws {
         try await withSetup { router, setup, backend in
             var form = AccountSetupForm(preview: try XCTUnwrap(setup.preview), intent: .add)
@@ -267,7 +557,7 @@ import UniformTypeIdentifiers
             XCTAssertEqual(setup.preview?.accounts.map(\.displayName), ["Personal", "Work"])
             XCTAssertNil(router.ownedRouter); XCTAssertEqual(backend.starts, 0); XCTAssertEqual(backend.activations, 0)
             XCTAssertEqual(router.desktopConfirmation, .unknown)
-            XCTAssertTrue(AccountSetupPresentation(state: setup.state, routerCanSave: router.canBeginAccountSetup, createdItem: false).guidance.contains("unverified"))
+            XCTAssertTrue(AccountSetupPresentation(state: setup.state, routerCanSave: router.canBeginAccountSetup, createdItem: false).guidance.contains("still need to be checked"))
         }
     }
     func testOpeningFormWhileRunningIsReadOnlyAndSaveExplainsStop() async throws {
@@ -299,7 +589,7 @@ import UniformTypeIdentifiers
             await router.refreshAndWait()
             backend.holdCommit = true
             var form = AccountSetupForm(preview: try XCTUnwrap(setup.preview), intent: .setDefault)
-            form.defaultSelection = AccountSetupForm.noDefault
+            form.defaultSelection = "11111111-1111-4111-8111-111111111111"
             let change = try form.change()
             let saving = Task { await setup.save(change) }
             await backend.waitForCommit()
@@ -316,7 +606,7 @@ import UniformTypeIdentifiers
             window.performClose(nil)
             XCTAssertFalse(window.isVisible)
             XCTAssertEqual(policies, [.regular, .accessory])
-            XCTAssertNil(setup.preview?.defaultAccountId); XCTAssertFalse(router.canStart)
+            XCTAssertEqual(setup.preview?.defaultAccountId, "11111111-1111-4111-8111-111111111111"); XCTAssertTrue(router.canStart)
             XCTAssertEqual(backend.activations, 0); XCTAssertEqual(backend.starts, 0)
         }
     }
@@ -337,7 +627,7 @@ import UniformTypeIdentifiers
     init(root: URL) {
         let context = ActivationContext(configPath: root.appendingPathComponent("config.json").path, codexHome: root.appendingPathComponent("codex").path, providerId: "synthetic", listenPort: 43123)
         let account = SetupPreview.Account(id: "11111111-1111-4111-8111-111111111111", displayName: "Personal", upstreamBaseUrl: "https://personal.example/api", credential: .init(keychainPath: "/synthetic/items.keychain-db", service: "Personal", account: "Personal"), sourceAlias: nil)
-        preview = .init(context: context, configurationRevision: "initial-synthetic-revision", setupState: "ready", sourceKind: "accounts", accounts: [account], routeAccounts: ["saved": account.id, "legacy": nil], incomingCredential: .init(keychainPath: "/synthetic/items.keychain-db", service: "Incoming", account: "Desktop"), defaultAccountId: account.id, incomingHint: nil, originalDirect: account)
+        preview = .init(context: context, configurationRevision: String(repeating: "a", count: 64), setupState: "ready", sourceKind: "accounts", accounts: [account], routeAccounts: ["saved": account.id, "legacy": nil], incomingCredential: .init(keychainPath: "/synthetic/items.keychain-db", service: "Incoming", account: "Desktop"), defaultAccountId: account.id, incomingHint: nil, originalDirect: account)
         snapshot = .init(configuration: .init(state: "valid", path: context.configPath, mode: "accounts", setupState: "ready", defaultAccount: .init(id: account.id, displayName: account.displayName)), context: context, revision: "operational-revision", provider: .init(state: "direct", recoveryRequired: false, proxyReady: false, recordPhase: "none"), catalog: .init(state: "ready", entries: [.init(id: "saved-id", name: "Saved", routeAlias: "saved", routeState: "mapped"), .init(id: "missing-id", name: "", routeAlias: "legacy", routeState: "catalog_missing")]))
     }
     func inspect(configPath: URL?, browseHome: URL) async throws -> Inspection { snapshot }
@@ -347,14 +637,14 @@ import UniformTypeIdentifiers
         if holdCommit { await withCheckedContinuation { commitWaiter = $0 } }
         guard context == preview.context, revision == preview.configurationRevision else { throw CompanionError.protocolFailure }
         switch change {
-        case let .addAccount(account, incoming):
+        case let .addAccount(account, incoming, id):
             preview.accounts.append(.init(id: account.id, displayName: account.displayName, upstreamBaseUrl: account.upstreamBaseUrl, credential: account.credential, sourceAlias: nil))
-            if let incoming { preview.incomingCredential = incoming }
+            if let incoming { preview.incomingCredential = incoming }; if let id { preview.defaultAccountId = id }
         case let .setDefault(id, incoming):
             preview.defaultAccountId = id; if let incoming { preview.incomingCredential = incoming }
         default: throw CompanionError.protocolFailure
         }
-        preview.configurationRevision = "saved-synthetic-revision"; preview.setupState = preview.defaultAccountId == nil ? "required" : "ready"
+        preview.configurationRevision = String(repeating: "c", count: 64); preview.setupState = preview.defaultAccountId == nil ? "required" : "ready"
         snapshot.configuration.setupState = preview.setupState
         snapshot.configuration.defaultAccount = preview.accounts.first(where: { $0.id == preview.defaultAccountId }).map { .init(id: $0.id, displayName: $0.displayName) }
         return .init(context: context, operationId: operationID, setupState: preview.setupState, configurationRevision: preview.configurationRevision, checkpointPath: nil, changed: true)
@@ -378,11 +668,20 @@ private final class AppAccountProcess: Process, @unchecked Sendable {
 // Only the native metadata boundary is faked; production store/controller/view behavior runs unchanged.
 private final class AccountMetadataSecurity: KeychainSecurity {
     var rows: [[String: Any]] = [], failure: KeychainError?, gate: DispatchSemaphore?, entered: (() -> Void)?
-    var lastQuery: [String: Any]?, creates = 0
+    var lastQuery: [String: Any]?, creates = 0, queries = 0
+    var lastPath: String?, defaultFailure: KeychainError?
+    var defaultGate: DispatchSemaphore?, defaultEntered: (() -> Void)?, defaultDiscoveries = 0
     func searchListPaths() throws -> [String] { ["/synthetic/items.keychain-db"] }
-    func defaultKeychainPath() throws -> String { "/synthetic/items.keychain-db" }
+    func defaultKeychainPath() throws -> String {
+        defaultDiscoveries += 1
+        let held = defaultGate, error = defaultFailure
+        defaultEntered?()
+        if let held, held.wait(timeout: .now() + 10) != .success { throw KeychainError.nativeStatus(errSecUserCanceled) }
+        if let error { throw error }
+        return "/synthetic/items.keychain-db"
+    }
     func metadata(keychainPath: String, query: [String: Any]) throws -> [[String: Any]] {
-        lastQuery = query
+        lastQuery = query; lastPath = keychainPath; queries += 1
         let result = rows, error = failure, held = gate
         entered?()
         if let held, held.wait(timeout: .now() + 10) != .success { throw KeychainError.nativeStatus(errSecUserCanceled) }
@@ -394,3 +693,5 @@ private final class AccountMetadataSecurity: KeychainSecurity {
         throw KeychainError.unsupported
     }
 }
+
+@MainActor private final class GuideActions { var saves = 0, pauses = 0, closes = 0; var performSave = false }

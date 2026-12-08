@@ -89,82 +89,134 @@ response. Native lifecycle and recovery controls are documented with the app.
 
 ## Native account setup
 
-Use **Create private configuration…** to choose a missing JSON destination in a
-private directory outside Git/application bundles, or **Select existing / import…**
-and **Preview import…** to inspect an existing file. Setup uses one sheet; selecting
-a destination or opening it never starts/activates routing. Missing-file preview
-requires a compatible direct provider and no conflicting recovery evidence.
+The main window has **Overview**, **Projects** and **Setup**, with **Recovery**
+always available in the sidebar. A connection is a service API address and key
+reference saved with a recognizable name. The UI uses “connection”; configuration
+fields, CLI operations and internal types retain their compatible `account` names.
+The default connection handles identified projects without an override and all
+identified projects while routing is Off. The original Codex connection is a
+separate retained destination for proven projectless requests and recovery.
 
-An outgoing account has a name, canonical HTTPS endpoint and exact file-backed
-Keychain reference. Select an existing item from metadata, or choose **Enter new
-key…** and type in the concealed field. Advanced exposes the exact destination
-Keychain path, service and predetermined account identity. An explicit path works
-without default-Keychain discovery or search-list changes. Production serializes
-native metadata/add operations and grants only its executable plus the fixed
-`/usr/bin/security` reader access; no all-applications ACL, unlock, update or delete
-operation is used. Unsupported Data Protection/iCloud-only items fail visibly.
-The native file-backed/ACL APIs emit intentional SDK deprecation diagnostics; no
-global warning suppression hides this compatibility tradeoff.
+Startup shows **Checking saved setup…** until inspection completes. **Create a
+new setup** is the ordinary first-use action; it allocates a private destination.
+**Choose a different save location…** opens the native Save panel for an absent
+JSON file outside Git and app bundles. **Open an existing setup…** opens a saved
+file. Ready settings enter Overview; incomplete and legacy settings open their
+relevant guide. A missing remembered file shows **Saved setup not found** with
+its location, Open and Check again. Inspection never recreates it or claims that
+Codex's original connection was restored. Unsafe files and outstanding recovery
+remain distinct. Renamed backups are not scanned.
 
-**List matching item metadata** tolerates individual items whose service/account
-metadata cannot form a valid reference, returning usable references with a visible
-omitted-item count. An omitted-only result reports zero matches and the omissions;
-a genuinely empty query has zero omissions. Filters and an exact path retain their
-existing scope. Counts describe only the completed query, and applying an item
-still requires explicit selection and **Use this reference**. Native failures,
-unsupported/unsafe Keychains, filter contradictions and unexpected secret data
-fail the whole query; no successful partial listing from other Keychains is
-published. The native search list can include a system-owned Keychain that the reader
-rejects. In that case, enter the exact path of a supported user-owned Keychain
-to browse its items; the companion does not skip an unsupported Keychain silently.
-Incoming suggestions and recovery use the separate strict lookup
-behavior. Neither listing nor selection establishes secret access, provider
-acceptance or billing attribution.
+The guide asks for the original Codex key, connection name and HTTPS API address,
+connection API key, explicit default and review. The original key verifies the
+requests Codex already sends; the connection key is used for outgoing project
+requests. Confirming one never chooses the other. They may intentionally be the
+same. This requires an existing compatible custom API provider; ChatGPT
+subscription sign-in alone cannot supply this connection. Setup does not change
+Codex authentication or create an account with a provider.
 
-Incoming credential confirmation in Advanced identifies the item matching what
-the desktop already sends. It is independent of the outgoing item and **Default
-account** picker. Choose the default explicitly even for the first account, or
-explicitly leave setup incomplete. **Add account…** preserves the default and
-assignments; **Choose default…** opens the same sheet with a separate Save action.
-The everyday default display reports configuration, not credential accessibility,
-gateway acceptance or billing attribution. Startup/inspection do not test those.
+**Use a saved key** shows **Find saved keys**, scoped to one supported default user
+Keychain. The completed search shows its exact scope; selection uses **Use this
+key for this connection** or **Use this key for Codex's connection**. **Advanced
+search options** contains service/account filters and an optional exact supported
+user-owned Keychain path. The UI does not query every Keychain or silently skip a
+failed requested location. Unusable service/account rows contribute a visible
+omission count; denial, unsupported scope, ambiguity and genuine empty results
+remain distinct. Suggestions recognize the supported fixed helper with valid
+optional timing fields, without executing it or retrieving a key value.
 
-Imports preserve schema-1 complete endpoint/reference pairs and unused targets,
-including explicit targets equal to the old global pair. Legacy labels become
-explicit inheritance. Missing enabled alias targets remain failures. Mapping keys,
-original-direct recovery, optional absent properties and a private byte-exact
-checkpoint survive. The new companion requires schema 2 ready setup before Start;
-standalone schema-1 serving stays compatible. The [synthetic schema-2 example](../examples/router.accounts.example.json)
-shows incoming/default roles and paired accounts without real metadata.
+**Paste an API key** shows a concealed field immediately below the method choices.
+The key is created only on final **Save setup** / **Import connections**.
+**Advanced — where to save this key** accepts a supported user-owned file-backed
+Keychain path when needed; this does not change the Mac's default Keychain or
+search list. Native creation is add-only with access for its executable and the
+fixed `/usr/bin/security` reader, without an all-applications grant or explicit
+unlock. Existing items are never updated/deleted. Data Protection/iCloud-only
+items are unsupported. File-backed Security/ACL SDK deprecation diagnostics are
+an intentional compatibility cost and are not suppressed.
 
-Read-only browsing is available while routing runs. Save requires fresh safe direct
-state and any outstanding response confirmation, no owned listener and an empty
-port, rechecked under the shared setup lease. Off does not authorize Save or Stop.
-After a safe stop and Save, the next explicit **Start router (routing Off)** loads
-the new file in Off. No running reload or pending changes are saved. Direct restore
-uses the preserved desktop connection even if it differs from the default account.
-Incomplete/invalid accounts block routing while validated original-direct recovery
-remains available; unsafe core/record evidence still blocks.
+**Next** validates one step. **Back** preserves current choices; final review
+shows original/project key roles, complete API prefix, default and save location.
+**Save setup** reaches **Setup saved — ready to start** without Start, activation,
+Codex restart or project routing On. Saving a connection/default requires fresh
+same-context Direct state, resolved recovery/operations, no owned child and an
+independently empty selected port, rechecked under the existing lease. Off alone
+cannot authorize saving, Stop or Quit. Read-only review remains available while
+routing runs. The next explicit **Start router (routing Off)** loads saved state.
 
-Before native creation the private `account-setup.json` receipt durably records the
-planned identity; only metadata/references enter configuration or helper messages.
-A created-but-unlinked item is retained. **Check operation outcome** reconciles the
-exact identity and saved result; never recreate it or assume cancellation undid
-creation. Lost acknowledgements may follow a committed save: retain the lease,
-receipt and checkpoint until the exact helper exits and the result is observed.
-Uncertain operations block further writes and dismissal. Existing/stale
-`.activation.lock` files are never automatically removed, adopted or used to signal
-a PID. Independently verify the recorded process origin and resolve the lock locally,
-retaining recovery evidence. No automatic retry or rollback occurs.
-Account editing/deletion remains deferred. Project assignments use the separate
-[assignment flow](#project-assignment-editing) below; the account/default Save
-boundary above is unchanged.
+**Save and finish later** preserves one non-secret task/context-bound draft, not
+runnable partial configuration. It preserves pending account identity and a
+custom new-Keychain path; pasted values are cleared and must be re-entered.
+Close offers **Finish later**, **Discard setup**, or **Keep working**; mutation
+and guarded Quit obligations take precedence. Discard removes only the chosen
+unfinished progress. A later **Add a connection…** draft leaves the ready setup usable
+and preserves its default/assignments. **Choose default…** is a separate task with
+**Save default connection**. Changed source/context requires fresh review.
+
+In **Overview**, **Start router (routing Off)** starts only the app-owned router.
+**Connect Codex…** is a separate provider-wide activation, with a native consent
+alert explaining project identity, listener dependence and manual restart. Quit
+and reopen Codex yourself, send a message, and use **I restarted Codex and received
+a routed response** only after a working reply. The required check stays visible
+outside optional connection details. On/Off changes preserve saved assignments;
+Off still depends on the listener and is not a direct bypass. Saved/running default
+differences and uncertain mode remain visible without a universal “working” badge.
+
+Use **Projects** to search, inspect and choose connections. **Setup** contains
+**Add a connection…**, **Choose default…**, **Open another setup…** and optional
+Node runtime selection under **Advanced**. Required runtime problems appear
+without opening Advanced. Unfinished later tasks can be resumed while the saved
+ready setup remains usable.
+
+Use **Recovery** to restore the original connection, manually restart Codex,
+confirm a direct reply when required, then stop the owned router when allowed.
+The app preserves the proven-direct start-only Stop exception and guarded idle
+Quit exception. Closing the window keeps the app/router running; reopen through
+**Open Project Router…** in the menu bar. Quit performs a separate safety check;
+**Show steps to quit** opens the current blocker without retrying Quit. A changed
+blocker moves guidance once; an identical poll should leave focus alone. The
+final foreground validation of that focus behavior is recorded as pending in the
+[new redesign validation](../docs/validation/companion-first-redesign.md).
+
+Draft state is separate from schema-2 config, the companion journal and native
+creation receipts. During replacement, fixed `.setup-draft-recovery.json` holds
+validated prior progress as recovery evidence, not a second resumable slot.
+Leftover/unsafe evidence blocks normal draft operations. Preserve and inspect it;
+do not delete it to bypass an error. Publication failures distinguish not
+published, uncertain, and published-with-cleanup-error outcomes. A configuration
+may already be saved when draft cleanup fails: follow attention guidance, never
+recreate a key on that basis.
+
+Imports preserve complete endpoint/reference pairs, unused targets, exact mapping
+keys/aliases, optional-property absence, original-direct recovery and byte-exact
+private checkpoints. Legacy labels become explicit inheritance; unresolved enabled
+targets stay errors. No shared key-destination selector retargets another imported
+account. Companion Start requires ready schema 2; standalone schema-1 behavior is
+unchanged. See the [synthetic schema-2 example](../examples/router.accounts.example.json).
+
+Native creation can succeed before linking the configuration fails. Preserve
+`account-setup.json`, checkpoints and `.activation.lock`; **Check operation outcome**
+reconciles exact identity and saved result without reading the secret. Never
+recreate the item or assume cancellation undid creation. Uncertain helpers block
+writes/dismissal until they exit and fresh evidence reconciles the outcome.
+Stale locks are not automatically removed, adopted or used to signal a PID.
+Validated original-direct recovery remains available; unsafe core/recovery evidence
+still blocks. Connection editing/deletion remains deferred.
+
+The [operating guide](../docs/operating-guide.md#account-and-default-setup) gives the
+full workflow and [isolated repeat procedure](../docs/operating-guide.md#repeat-first-use-with-disposable-state).
+The [earlier guided-setup validation](../docs/validation/companion-guided-account-setup.md)
+distinguishes actual native Security/reader evidence from controlled failures and
+records passing native/package verification, the separate native Save evidence
+boundaries and the pending final whole-branch review.
 
 ## Native core verification
 
 `npm run companion:test` builds the macOS Swift package and runs its XCTest
 suite. Tests use private temporary directories and controlled fixture processes;
-they do not select or modify actual router/provider configuration or Keychain.
+they do not select or modify real router/provider configuration or existing user
+Keychain items. Guided integration uses positively owned disposable native
+Keychains and checks cleanup and default-Keychain preservation.
 
 The `CompanionCore` library contains the wire types, `PrivateStore`, and the
 main-actor `ProcessBackend`. The `CodexProjectRouter` executable adds the native
@@ -327,6 +379,15 @@ production source modules plus the installed pinned `smol-toml` manifest, `dist`
 and license. Node, tests, real configuration, Git data and private state are not
 bundled. Rebuild after changing router source or dependencies.
 
+VoiceOver listening is a separately arranged human check. Routine commands above
+never enable it or require a listener. Packaged AX label/action inspection is
+excluded from normal discovery and available only through the explicit
+`npm run companion:manual-ui-check` profile; on the validation Mac it needs an
+unlocked session with VoiceOver enabled. Do not attach it to builds, commits,
+pushes or releases. The former listening fixture is preserved as non-discovered
+reference text in [ManualChecks](ManualChecks/README.md). Native keyboard, focus,
+selectable text and contrast regressions remain unattended checks.
+
 `companion:package-test` requires the already-built app and fails if it is absent.
 It relocates a copy, checks metadata/arm64/signature/resources, and uses the
 selected absolute real Node 24 path under a minimal GUI-like `PATH`. Its private
@@ -370,7 +431,7 @@ branding, strict signature and source/resource confinement checks are retained.
 The controls window opens at launch, showing the navy app icon in the Dock and
 making the companion available through **⌘Tab**. Minimizing the window or hiding
 the app keeps that presence. An allowed close returns the running app to the
-menu bar; **Open controls…** restores the same window and Dock presence. A close
+menu bar; **Open Project Router…** restores the same window and Dock presence. A close
 refused during account setup keeps both available. The menu-bar item stays
 available throughout. Pinned and recent Dock items follow macOS preferences.
 Dock **Quit** enters the same guarded termination flow as other Quit requests;
@@ -432,11 +493,11 @@ including when closed or minimized. After the ordinary state refresh completes,
 it brings the relevant existing controls into view, outlines the target and places
 semibold guidance beside it. The guidance text receives keyboard/accessibility
 focus; it does not invoke the highlighted control or make it a default action.
-No separate steps window or duplicate recovery controls are added.
+Recovery uses the same main-window navigation; there is no separate steps window.
 
 The destination follows current evidence after refresh, rather than the earlier
 alert alone: an operation points to status and **Refresh**; recovery points to
-**Restore direct**; an owned router awaiting a direct response points to the
+**Restore original connection**; an owned router awaiting a direct response points to the
 existing direct-response confirmation; unavailable evidence expands the existing
 manual-recovery instructions when available, otherwise pointing to Setup/status.
 If safe Stop or normal Quit has become available, guidance explains that result
@@ -449,7 +510,7 @@ a working direct response before confirmation and a subsequent Quit.
 Guidance updates when evidence changes. Ordinary polling does not repeat the
 scroll/focus request; choosing **Show steps to quit** again navigates again even
 to the same target. Guidance is discarded when Controls closes, so ordinary
-close/reopen has no stale emphasis. The menu-bar **Open controls…** action retains
+close/reopen has no stale emphasis. The menu-bar **Open Project Router…** action retains
 its ordinary behavior. **Keep Running**, Escape, abort and cancel dismiss the
 alert without navigation, changing window visibility or retrying Quit. Closing
 Controls still leaves the companion running.
@@ -486,9 +547,9 @@ increments require their own scope and approval.
 
 ## Organized project list
 
-Account-mode browsing now groups projects as **Needs attention**, **Custom account**,
-**Default account**, then **No active chats (N)**. Empty sections are omitted.
-**Accounts selected for individual projects.** explains Custom account; an explicit
+Account-mode browsing now groups projects as **Needs attention**, **Assigned connections**,
+**Default connection**, then **No active chats (N)**. Empty sections are omitted.
+**Connections chosen for individual projects.** explains Assigned connections; an explicit
 selection of the current default remains custom. Inheritance says **Uses default**
 and keeps the default name at section level. Off preserves groups and saved policy.
 Unclassifiable policy takes precedence over inactive placement. Legacy/no-config
@@ -545,7 +606,7 @@ separate routed-response confirmation. Activation affects every chat using that
 provider. After this integration, **Turn project routing On** applies saved project
 overrides and **Turn project routing Off** suspends them for subsequent requests
 without a Codex restart or any provider URL rewrite. Saved overrides remain visible and unchanged while Off.
-Saving an account/default change requires the safe stop/save/explicit Start boundary
+Saving a connection/default change requires the safe stop/save/explicit Start boundary
 above. Assignment changes use the guarded flow below.
 
 In companion-managed, ready schema-2 account routing, identified project requests
@@ -630,7 +691,7 @@ loaded nor account acceptance, billing attribution or stream completeness. The
 manual desktop confirmation remains independent.
 
 Off still depends on the listener; it is not direct bypass or permission to stop.
-To recover, use **Restore direct** for the retained activation context, restart
+To recover, use **Restore original connection** for the retained activation context, restart
 Codex, receive and explicitly confirm a working direct response, then stop the
 exact owned child when the guarded controls permit. Quit uses the same existing
 recovery authority and retains the proven-direct start-only exception described
@@ -667,7 +728,7 @@ Saved and running summaries use their respective snapshots. Off suspends saved
 overrides; On alone cannot prove a saved assignment is applied. Missing proof says
 **Running assignment unconfirmed**. Account display names in running summaries
 come from the retained runtime, even after external saved-account edits. Technical
-aliases remain in Advanced; private comparison tokens are never rendered there.
+aliases remain in each project’s Details; private comparison tokens are never rendered there.
 Opening or explicit Refresh loads an editor baseline; background refresh cannot
 silently rebase it. Save leaves the editor open for inspection. Rejection preserves
 the unsaved choice. Sheet dismissal cannot cancel, retry or settle the

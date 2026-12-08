@@ -6,7 +6,7 @@ import CompanionCore
     @NSApplicationDelegateAdaptor(RouterAppDelegate.self) private var delegate
     var body: some Scene {
         MenuBarExtra {
-            Button("Open controls…") { delegate.openControls() }.keyboardShortcut("o")
+            Button("Open Project Router…") { delegate.openControls() }.keyboardShortcut("o")
             Button("Refresh") { Task { await delegate.controller.refresh() } }
             Divider()
             Button("Quit Codex Project Router") { delegate.requestQuit() }.keyboardShortcut("q")
@@ -28,6 +28,9 @@ import CompanionCore
     let controller: RouterController
     let accountSetup: AccountSetupController?
     let navigation: QuitGuidanceNavigation
+    let setupNavigation: SetupNavigation?
+    private var closeInProgress = false
+    private var closeApproved = false
     private(set) var controlsWindow: NSWindow?
     private var polling: Timer?
     private var quitInProgress = false
@@ -50,6 +53,7 @@ import CompanionCore
     init(controller: RouterController,
          accountSetup: AccountSetupController? = nil,
          navigation: QuitGuidanceNavigation? = nil,
+         setupNavigation: SetupNavigation? = nil,
          presentQuitAlert: @escaping @MainActor (NSAlert) async -> NSApplication.ModalResponse = {
              NSApp.activate(ignoringOtherApps: true)
              return $0.runModal()
@@ -61,6 +65,7 @@ import CompanionCore
          }) {
         self.controller = controller; self.accountSetup = accountSetup
         self.navigation = navigation ?? QuitGuidanceNavigation()
+        self.setupNavigation = setupNavigation ?? accountSetup.map { SetupNavigation(router: controller, setup: $0, workspace: SetupWorkspaceStore(root: controller.setupWorkspaceRoot)) }
         self.presentQuitAlert = presentQuitAlert
         self.showControls = showControls
         self.terminate = terminate
@@ -82,7 +87,21 @@ import CompanionCore
         RunLoop.main.add(timer, forMode: .common)
         polling = timer
     }
-    func windowShouldClose(_ sender: NSWindow) -> Bool { accountSetup?.canDismiss ?? true }
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        if closeApproved { return true }
+        guard accountSetup?.canDismiss ?? true else { return false }
+        guard let setupNavigation else { return true }
+        guard setupNavigation.hasProgress else { setupNavigation.cancelPendingNavigation(); return true }
+        guard !closeInProgress else { return false }
+        closeInProgress = true
+        Task {
+            defer { closeInProgress = false }
+            if await setupNavigation.requestClose() {
+                closeApproved = true; sender.performClose(nil); closeApproved = false
+            }
+        }
+        return false
+    }
     func windowWillClose(_ notification: Notification) {
         guard let window = notification.object as? NSWindow, window === controlsWindow else { return }
         navigation.clear()
@@ -97,7 +116,7 @@ import CompanionCore
 
     func openControls() {
         showControlsWindow()
-        Task { await controller.refresh() }
+        Task { if let setupNavigation { await setupNavigation.refreshEntry() } else { await controller.refresh() } }
     }
     private func applyActivationPolicy(_ policy: NSApplication.ActivationPolicy) {
         if !setActivationPolicy(policy) {
@@ -108,7 +127,7 @@ import CompanionCore
         if controlsWindow == nil {
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 820), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
             window.title = "Codex Project Router"
-            window.contentView = NSHostingView(rootView: ControlsView(controller: controller, navigation: navigation, accountSetup: accountSetup))
+            window.contentView = NSHostingView(rootView: ControlsView(controller: controller, navigation: navigation, accountSetup: accountSetup, setupNavigation: setupNavigation, onCloseRequested: { [weak self] in self?.controlsWindow?.performClose(nil) }))
             window.minSize = NSSize(width: 760, height: 680)
             window.isReleasedWhenClosed = false
             window.delegate = self
@@ -134,6 +153,15 @@ import CompanionCore
         quitInProgress = true
         return Task {
             defer { quitInProgress = false }
+            // Inspect first, but resolve progress before Quit may stop an owned idle child.
+            if let setupNavigation, setupNavigation.hasProgress {
+                await controller.refreshAndWait()
+                let mayResolveProgress = !controller.busy && !controller.mutationRequiresReconciliation && !controller.assignmentRequiresReconciliation &&
+                    (controller.canQuit || controller.canStop || (controller.ownedRouter == nil && controller.canConfirmDirectResponse))
+                if mayResolveProgress {
+                    guard await setupNavigation.requestClose() else { return }
+                }
+            }
             await controller.requestQuit()
             if controller.quitRequested && controller.canQuit {
                 terminationApproved = true

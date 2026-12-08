@@ -5,6 +5,58 @@ import AppKit
 @testable import CodexProjectRouter
 
 @MainActor final class ProjectAssignmentPresentationTests: XCTestCase {
+    func testKeyboardSelectionDistinguishesUseDefaultFromNamedDefault() async throws {
+        try requireUnlockedNativeSession()
+        try await withEditor(live: false) { controller, backend, project in
+            let host = NativeProjectHost(ProjectAssignmentView(controller: controller, project: project))
+            let previousPolicy = NSApp.activationPolicy()
+            let previousApplication = NSWorkspace.shared.frontmostApplication
+            defer {
+                host.close()
+                _ = NSApp.setActivationPolicy(previousPolicy)
+                if previousApplication?.processIdentifier != getpid() { _ = previousApplication?.activate(options: []) }
+            }
+            XCTAssertTrue(NSApp.setActivationPolicy(.regular))
+            NSApp.activate(ignoringOtherApps: true)
+            host.window.makeKeyAndOrderFront(nil)
+            for _ in 0..<30 where !NSApp.isActive || !host.window.isKeyWindow { await host.settle() }
+            XCTAssertTrue(NSApp.isActive); XCTAssertTrue(host.window.isKeyWindow)
+            await host.settle()
+            for (identifier, expected) in [("assignment-connection-" + backend.personal.id, Optional(backend.personal.id)), ("assignment-default", nil)] {
+                let element = try XCTUnwrap(host.find(identifier))
+                let button = try XCTUnwrap(element.object as? NSButton ?? (element.object as? NSCell)?.controlView as? NSButton)
+                XCTAssertTrue(host.window.makeFirstResponder(button))
+                try host.pressAndReleaseKey(" ", keyCode: 49, in: host.window); await host.settle()
+                XCTAssertEqual(button.state, .on)
+                try host.press(title: "Save", in: host.window); await host.settle()
+                XCTAssertEqual(backend.changes.last?.accountId, expected)
+            }
+            XCTAssertEqual(backend.changes.count, 2)
+            XCTAssertEqual(controller.selectedAssignment?.savedAssignment?.kind, "inherited")
+            try host.snapshot("assignment-native-keyboard")
+        }
+    }
+    func testLongConnectionNamesKeepNativeChoicesReachable() async throws {
+        try await withEditor(live: false) { controller, backend, project in
+            let longName = String(repeating: "Research 🧭 ", count: 7)
+            backend.snapshot.configuration.accounts = [.init(id: backend.personal.id, displayName: longName), backend.work]
+            await controller.refresh()
+            let host = NativeProjectHost(ProjectAssignmentView(controller: controller, project: project))
+            defer { host.close() }
+            host.window.setContentSize(NSSize(width: 500, height: 440))
+            await host.settle()
+            let choice = try XCTUnwrap(host.find("assignment-connection-" + backend.personal.id))
+            XCTAssertLessThanOrEqual(choice.accessibilityFrame().maxX, host.window.frame.maxX)
+            XCTAssertGreaterThan(choice.accessibilityFrame().height, 18)
+            let button = try XCTUnwrap(choice.object as? NSButton ?? (choice.object as? NSCell)?.controlView as? NSButton)
+            _ = button.scrollToVisible(button.bounds); await host.settle()
+            XCTAssertGreaterThanOrEqual(button.visibleRect.height, button.bounds.height - 1)
+            button.performClick(nil); await host.settle()
+            try host.press(title: "Save", in: host.window); await host.settle()
+            XCTAssertEqual(backend.changes.last?.accountId, backend.personal.id)
+            try host.snapshot("assignment-long-connection", width: 500, height: 440)
+        }
+    }
     func testAssignmentGuidanceCopiesWithoutSaving() async throws {
         try await withEditor(live: false) { controller, backend, project in
             var absent = project
@@ -13,7 +65,7 @@ import AppKit
             let clipboard = NativeClipboard()
             defer { clipboard.restore(); host.close() }
             await host.settle()
-            for text in ["Project assignment", "Exact project", "Off suspends project overrides and uses the running default. Saving never changes On/Off.",
+            for text in ["Project connection", "Exact project", "Off suspends project overrides and uses the running default. Saving never changes On/Off.",
                          "This saved project is absent from current discovery. Its exact saved identity will be edited; discovery has not confirmed it."] {
                 try host.selectText(text, range: NSRange(location: 0, length: text.utf16.count))
                 XCTAssertEqual(try host.copySelection(), text)
@@ -60,21 +112,20 @@ import AppKit
             await controller.refresh()
             let host = NativeProjectHost(ControlsView(controller: controller, navigation: QuitGuidanceNavigation()))
             defer { host.close() }
-            await host.settle()
+            await host.settle(); try host.press("companion-projects"); await host.settle()
             try host.press("project-section-noActive")
             await host.settle()
             try host.press("project-edit-\(project.id)")
             await host.settle()
             let sheet = try XCTUnwrap(host.window.sheets.first)
-            let picker = try XCTUnwrap(host.elements(in: sheet).first { $0.accessibilityRole() == .popUpButton })
-            XCTAssertEqual(picker.accessibilityValue() as? String, "Use default")
+            let picker = try XCTUnwrap(host.elements(in: sheet).first { $0.accessibilityIdentifier() == "assignment-default" })
+            XCTAssertEqual(picker.accessibilityValue() as? Int, 1)
             backend.snapshot.catalog.entries[0].chatActivity = .init(state: .unarchived)
             await controller.refresh()
             await host.settle()
             XCTAssertTrue(host.window.sheets.first === sheet)
             XCTAssertTrue(host.text.contains("List position updates when editing closes."))
-            XCTAssertEqual(picker.accessibilityValue() as? String, "Use default")
-            _ = try XCTUnwrap(picker.accessibilityValue() as? String == "Use default" ? true : nil)
+            XCTAssertEqual(picker.accessibilityValue() as? Int, 1)
             backend.holdSave = true
             try host.press(title: "Save", in: sheet)
             await backend.waitForSave()
@@ -89,13 +140,13 @@ import AppKit
             backend.snapshot.catalog.entries[0].account = backend.work
             backend.snapshot.configurationRevision = String(repeating: "9", count: 64)
             await controller.refresh(); await host.settle()
-            XCTAssertEqual(picker.accessibilityValue() as? String, "Use default")
+            XCTAssertEqual(picker.accessibilityValue() as? Int, 1)
             XCTAssertEqual(controller.selectedAssignment?.savedAssignment?.account?.id, backend.work.id)
             backend.snapshot.catalog.state = "unavailable"
             await controller.refresh()
             await host.settle()
             XCTAssertTrue(host.window.sheets.first === sheet)
-            XCTAssertEqual(picker.accessibilityValue() as? String, "Use default")
+            XCTAssertEqual(picker.accessibilityValue() as? Int, 1)
             let save = try XCTUnwrap(host.elements(in: sheet).first { $0.accessibilityTitle() == "Save" || $0.accessibilityLabel() == "Save" })
             XCTAssertFalse(save.isAccessibilityEnabled())
             XCTAssertFalse(controller.canEditAssignment(project))
@@ -105,7 +156,7 @@ import AppKit
             XCTAssertTrue(host.window.sheets.isEmpty)
             backend.snapshot.catalog.state = "ready"
             await controller.refresh(); await host.settle()
-            XCTAssertTrue(host.text.contains("Custom account"))
+            XCTAssertTrue(host.text.contains("Assigned connections"))
             XCTAssertFalse(host.text.contains("No active chats ("))
             XCTAssertFalse(host.text.contains("List position updates when editing closes."))
         }
@@ -121,7 +172,7 @@ import AppKit
             await controller.refresh()
             let host = NativeProjectHost(ControlsView(controller: controller, navigation: QuitGuidanceNavigation()))
             defer { host.close() }
-            await host.settle()
+            await host.settle(); try host.press("companion-projects"); await host.settle()
             try host.press("project-edit-\(project.id)"); await host.settle()
             let sheet = try XCTUnwrap(host.window.sheets.first)
             backend.snapshot.catalog.entries[0].assignmentKind = "inherited"
@@ -129,10 +180,10 @@ import AppKit
             await controller.refresh(); await host.settle()
             XCTAssertNotNil(host.find("project-edit-\(project.id)"))
             XCTAssertNil(host.find("project-edit-\(ProjectListLayoutTests.id(2))"))
-            XCTAssertFalse(host.text.contains("Missing account target. Choose an existing account or Use default."))
+            XCTAssertFalse(host.text.contains("Saved connection is missing. Choose a saved connection or Use default."))
             XCTAssertTrue(host.text.contains("List position updates when editing closes."))
-            let picker = try XCTUnwrap(host.elements(in: sheet).first { $0.accessibilityRole() == .popUpButton })
-            XCTAssertEqual(picker.accessibilityValue() as? String, "Missing account target — choose a repair")
+            let picker = try XCTUnwrap(host.elements(in: sheet).first { $0.accessibilityIdentifier() == "assignment-missing" })
+            XCTAssertEqual(picker.accessibilityValue() as? Int, 1)
             try host.press(title: "Close", in: sheet); await host.settle()
             XCTAssertNil(host.find("project-edit-\(project.id)"))
             XCTAssertNil(host.find("project-edit-\(ProjectListLayoutTests.id(2))"))
@@ -178,7 +229,7 @@ import AppKit
                 var display = AssignmentPresentation(controller: controller, project: project, selection: editor.selection)
                 XCTAssertNil(display.disabledReason)
                 XCTAssertTrue(display.canSave)
-                XCTAssertEqual(display.savedText, "Saved: Override — Shared name")
+                XCTAssertEqual(display.savedText, "Saved: Chosen connection — Shared name")
                 XCTAssertEqual(controller.selectedAssignment, saved)
                 read.release()
                 await probe.waitUntilEntered()
@@ -316,7 +367,7 @@ import AppKit
             await controller.saveAssignment(projectID: project.id, accountID: backend.personal.id)
             let selection = AssignmentSelection(saved: controller.selectedAssignment?.savedAssignment)
             XCTAssertEqual(selection, .account(backend.personal.id))
-            XCTAssertEqual(AssignmentPresentation(controller: controller, project: project, selection: selection).savedText, "Saved: Override — Shared name")
+            XCTAssertEqual(AssignmentPresentation(controller: controller, project: project, selection: selection).savedText, "Saved: Chosen connection — Shared name")
             await controller.saveAssignment(projectID: project.id, accountID: nil)
             XCTAssertEqual(AssignmentSelection(saved: controller.selectedAssignment?.savedAssignment), .useDefault)
             XCTAssertEqual(backend.changes.map(\.accountId), [backend.personal.id, nil])
@@ -331,8 +382,8 @@ import AppKit
             backend.snapshot.configuration.accounts = [.init(id: backend.work.id, displayName: "New saved name")]
             await controller.refresh()
             let display = AssignmentPresentation(controller: controller, project: project, selection: .account(backend.work.id))
-            XCTAssertEqual(display.savedText, "Saved: Override — New saved name")
-            XCTAssertEqual(display.runningText, "Running: Override — Previous runtime name (suspended while Off)")
+            XCTAssertEqual(display.savedText, "Saved: Chosen connection — New saved name")
+            XCTAssertEqual(display.runningText, "Running: Chosen connection — Previous runtime name (suspended while Off)")
             XCTAssertFalse(display.canSave)
             XCTAssertTrue(display.warning?.contains("differ") == true)
             XCTAssertFalse(display.savedText.contains("private-alias")); XCTAssertFalse(display.runningText.contains("private-alias"))
@@ -349,7 +400,7 @@ import AppKit
             let selection = AssignmentSelection(saved: controller.selectedAssignment?.savedAssignment)
             XCTAssertEqual(selection, .missingTarget)
             let display = AssignmentPresentation(controller: controller, project: project, selection: selection)
-            XCTAssertEqual(display.savedText, "Saved: Missing account target")
+            XCTAssertEqual(display.savedText, "Saved: Saved connection is missing")
             XCTAssertTrue(display.warning?.contains("absent from current discovery") == true)
             XCTAssertFalse(display.canSave)
             let editor = AssignmentEditor()

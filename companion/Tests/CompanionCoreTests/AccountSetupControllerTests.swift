@@ -22,17 +22,142 @@ import Security
     override func tearDown() async throws { setup = nil; router = nil; backend = nil; keychain = nil; native = nil; try FileManager.default.removeItem(at: root) }
     var change: SetupChange { .addAccount(account: account) }
 
+    func testIncompleteAdditionCanAtomicallyFillIncomingAndDefault() async throws {
+        backend.preview.incomingCredential = nil; backend.preview.defaultAccountId = nil; backend.preview.accounts = []
+        await setup.refresh()
+        await setup.save(.addAccount(account: account, incomingCredential: account.credential, defaultAccountId: account.id))
+        XCTAssertEqual(setup.state, .saved); XCTAssertEqual(backend.commits, 1)
+        XCTAssertEqual(setup.preview?.defaultAccountId, account.id)
+        XCTAssertEqual(setup.preview?.incomingCredential, account.credential)
+        XCTAssertEqual(setup.preview?.accounts.count, 1)
+        XCTAssertTrue(native.added.isEmpty); XCTAssertEqual(backend.starts, 0)
+    }
+    func testAdditionCannotReplaceAnExistingDefault() async throws {
+        let original = backend.preview.defaultAccountId
+        await setup.save(.addAccount(account: account, defaultAccountId: account.id))
+        XCTAssertEqual(backend.commits, 0); XCTAssertEqual(backend.preview.defaultAccountId, original)
+        XCTAssertTrue(native.added.isEmpty)
+    }
     func testCredentialBrowsingReturnsOmissionsWithoutMutation() async throws {
         let before = try XCTUnwrap(setup.preview)
+        native.searchPaths = [native.defaultPath, "/Library/Keychains/System.keychain"]
+        native.metadataFailuresByPath["/Library/Keychains/System.keychain"] = .unsupported
         native.rows.append([:])
         let listing = try await setup.listCredentials()
-        XCTAssertEqual(listing.references, [account.credential])
-        XCTAssertEqual(listing.omittedItemCount, 1)
+        XCTAssertEqual(listing.keychainPath, "/private/synthetic.keychain-db")
+        XCTAssertEqual(listing.listing.references, [account.credential])
+        XCTAssertEqual(listing.listing.omittedItemCount, 1)
+        XCTAssertEqual(native.paths, ["/private/synthetic.keychain-db"])
+        XCTAssertEqual(native.defaultPathReads, 1); XCTAssertEqual(native.searchListReads, 0)
+        assertMetadataOnlyQueries()
         XCTAssertEqual(setup.preview, before); XCTAssertEqual(setup.state, .ready)
         XCTAssertEqual(backend.commits, 0); XCTAssertEqual(backend.starts, 0); XCTAssertTrue(native.added.isEmpty)
         XCTAssertNil(try SetupTransactionStore(configPath: URL(fileURLWithPath: context.configPath)).load())
         XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent(".activation.lock").path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: context.configPath))
+    }
+    func testCredentialBrowsingOmitsEmptyFiltersAndHonorsExplicitLocation() async throws {
+        native.defaultPathFailure = .unsupported
+        let path = "/private/other.keychain-db"
+        let listing = try await setup.listCredentials(service: "", account: "", keychainPath: path)
+        XCTAssertEqual(listing.keychainPath, path)
+        XCTAssertEqual(listing.listing.references, [.init(keychainPath: path, service: "synthetic", account: "new")])
+        XCTAssertEqual(native.paths, [path]); XCTAssertEqual(native.defaultPathReads, 0)
+        XCTAssertNil(native.queries.first?[kSecAttrService as String]); XCTAssertNil(native.queries.first?[kSecAttrAccount as String])
+        assertMetadataOnlyQueries()
+    }
+    func testCredentialBrowsingPreservesRequestedFilters() async throws {
+        let result = try await setup.listCredentials(service: "synthetic", account: "new")
+        XCTAssertEqual(result.keychainPath, "/private/synthetic.keychain-db")
+        XCTAssertEqual(native.queries.first?[kSecAttrService as String] as? String, "synthetic")
+        XCTAssertEqual(native.queries.first?[kSecAttrAccount as String] as? String, "new")
+        assertMetadataOnlyQueries()
+    }
+    func testCredentialBrowsingDefaultFailureNeverFallsBackToSearchList() async throws {
+        for failure in [KeychainError.nativeStatus(errSecAuthFailed), .unsupported] {
+            native.defaultPathFailure = failure
+            do { _ = try await setup.listCredentials(); XCTFail("Default discovery failure must remain visible") }
+            catch { XCTAssertEqual(error as? KeychainError, failure) }
+        }
+        XCTAssertTrue(native.queries.isEmpty); XCTAssertEqual(native.searchListReads, 0)
+        XCTAssertTrue(native.added.isEmpty); XCTAssertEqual(backend.commits, 0)
+    }
+    func testCredentialBrowsingRequestedQueryFailureNeverReturnsAnotherScope() async throws {
+        let path = "/private/other.keychain-db"
+        native.metadataFailuresByPath[path] = .nativeStatus(errSecInteractionNotAllowed)
+        do { _ = try await setup.listCredentials(keychainPath: path); XCTFail("Failed requested scope cannot produce a listing") }
+        catch { XCTAssertEqual(error as? KeychainError, .nativeStatus(errSecInteractionNotAllowed)) }
+        XCTAssertEqual(native.paths, [path]); XCTAssertEqual(native.defaultPathReads, 0); XCTAssertEqual(native.searchListReads, 0)
+        assertMetadataOnlyQueries()
+    }
+    func testIncomingSuggestionReportsUnrecognizedWithoutSearching() async throws {
+        XCTAssertNil(setup.preview?.incomingHint)
+        let result = try await setup.suggestedIncomingCredential()
+        XCTAssertEqual(result, .unrecognized)
+        XCTAssertTrue(native.queries.isEmpty); XCTAssertEqual(native.defaultPathReads, 0); XCTAssertEqual(native.searchListReads, 0)
+        XCTAssertEqual(backend.commits, 0); XCTAssertTrue(native.added.isEmpty)
+    }
+    func testIncomingSuggestionSearchesOnlyDefaultAndNeverConfirmsSelection() async throws {
+        backend.preview.incomingHint = .init(service: "synthetic", account: "new")
+        backend.preview.incomingCredential = nil
+        await setup.refresh()
+        let before = try XCTUnwrap(setup.preview)
+        native.searchPaths = [native.defaultPath, "/Library/Keychains/System.keychain"]
+        native.metadataFailuresByPath["/Library/Keychains/System.keychain"] = .unsupported
+        let result = try await setup.suggestedIncomingCredential()
+        XCTAssertEqual(result, .searched(keychainPath: "/private/synthetic.keychain-db", reference: account.credential))
+        XCTAssertEqual(native.paths, ["/private/synthetic.keychain-db"]); XCTAssertEqual(native.searchListReads, 0)
+        XCTAssertEqual(setup.preview, before); XCTAssertNil(setup.preview?.incomingCredential); XCTAssertEqual(setup.state, .ready)
+        assertMetadataOnlyQueries()
+    }
+    func testIncomingSuggestionReportsAbsentInSearchedScope() async throws {
+        backend.preview.incomingHint = .init(service: "synthetic", account: "new")
+        await setup.refresh(); native.rows = []
+        let result = try await setup.suggestedIncomingCredential()
+        XCTAssertEqual(result, .searched(keychainPath: "/private/synthetic.keychain-db", reference: nil))
+        XCTAssertEqual(native.paths, ["/private/synthetic.keychain-db"])
+        assertMetadataOnlyQueries()
+    }
+    func testIncomingSuggestionHonorsExplicitHintLocation() async throws {
+        let path = "/private/hinted.keychain-db"
+        backend.preview.incomingHint = .init(service: "synthetic", account: "new", keychainPath: path)
+        await setup.refresh(); native.defaultPathFailure = .unsupported
+        let result = try await setup.suggestedIncomingCredential()
+        XCTAssertEqual(result, .searched(keychainPath: path, reference: .init(keychainPath: path, service: "synthetic", account: "new")))
+        XCTAssertEqual(native.paths, [path]); XCTAssertEqual(native.defaultPathReads, 0); XCTAssertEqual(native.searchListReads, 0)
+        assertMetadataOnlyQueries()
+    }
+    func testIncomingSuggestionDefaultFailureNeverFallsBack() async throws {
+        backend.preview.incomingHint = .init(service: "synthetic", account: "new")
+        await setup.refresh()
+        for failure in [KeychainError.nativeStatus(errSecAuthFailed), .unsupported] {
+            native.defaultPathFailure = failure
+            do { _ = try await setup.suggestedIncomingCredential(); XCTFail("Failed default discovery cannot infer absence") }
+            catch { XCTAssertEqual(error as? KeychainError, failure) }
+        }
+        XCTAssertTrue(native.queries.isEmpty); XCTAssertEqual(native.searchListReads, 0)
+        XCTAssertEqual(backend.commits, 0); XCTAssertTrue(native.added.isEmpty)
+    }
+    func testIncomingSuggestionRejectsAmbiguityWithoutConfirmingSelection() async throws {
+        backend.preview.incomingHint = .init(service: "synthetic", account: "new")
+        backend.preview.incomingCredential = nil
+        await setup.refresh()
+        native.rows = Array(repeating: native.rows[0], count: 2)
+        do { _ = try await setup.suggestedIncomingCredential(); XCTFail("Suggestion cannot choose among duplicates") }
+        catch { XCTAssertEqual(error as? KeychainError, .ambiguous) }
+        XCTAssertNil(setup.preview?.incomingCredential); XCTAssertEqual(setup.state, .ready)
+        assertMetadataOnlyQueries()
+    }
+    private func assertMetadataOnlyQueries(file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertFalse(native.queries.isEmpty, file: file, line: line)
+        for query in native.queries {
+            XCTAssertEqual(query[kSecReturnData as String] as? Bool, false, file: file, line: line)
+            XCTAssertEqual(query[kSecReturnAttributes as String] as? Bool, true, file: file, line: line)
+            XCTAssertEqual(query[kSecReturnRef as String] as? Bool, false, file: file, line: line)
+            XCTAssertNil(query[kSecValueData as String], file: file, line: line)
+        }
+        XCTAssertTrue(native.added.isEmpty, file: file, line: line)
+        XCTAssertEqual(backend.commits, 0, file: file, line: line); XCTAssertEqual(backend.starts, 0, file: file, line: line)
     }
     func testIncomingSuggestionRejectsMalformedExactEvidence() async throws {
         backend.preview.incomingHint = .init(service: account.credential.service, account: account.credential.account)
@@ -158,6 +283,67 @@ import Security
         await setup.save(change, creatingCredentialFor: account.id, secret: try KeychainSecret("SYNTHETIC"))
         XCTAssertTrue(native.added.isEmpty); XCTAssertEqual(backend.commits, 0)
         XCTAssertNotNil(setup.error)
+    }
+    func testSelectionChangeDuringCandidatePreviewCannotAuthorizeDestinationSave() async throws {
+        for returnToOriginal in [false, true] {
+            let raceRoot = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Caches/setup-selection-race-\(UUID())")
+            try FileManager.default.createDirectory(at: raceRoot, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            defer { do { try FileManager.default.removeItem(at: raceRoot) } catch { XCTFail("Selection-race fixture cleanup failed: \(error)") } }
+            let initial = raceRoot.appendingPathComponent("initial.json"), candidate = raceRoot.appendingPathComponent("candidate.json"), other = raceRoot.appendingPathComponent("other.json")
+            let context = ActivationContext(configPath: initial.path, codexHome: raceRoot.appendingPathComponent("codex").path, providerId: "synthetic", listenPort: 43123)
+            let backend = SetupBackendFixture(context: context)
+            backend.snapshot.configuration = .init(state: "missing"); backend.snapshot.context = nil
+            backend.preview.context = .init(configPath: candidate.path, codexHome: context.codexHome, providerId: context.providerId, listenPort: context.listenPort)
+            backend.preview.sourceKind = "missing"; backend.preview.setupState = "required"
+            backend.preview.accounts = []; backend.preview.incomingCredential = nil; backend.preview.defaultAccountId = nil
+            let store = PrivateStore(directory: raceRoot.appendingPathComponent("companion"))
+            try store.save(.init(selectedConfigurationPath: initial.path))
+            let router = RouterController(backend: backend, store: store, browseHome: raceRoot)
+            let native = FakeKeychainSecurity()
+            native.rows = [[kSecAttrService as String: account.credential.service, kSecAttrAccount as String: account.credential.account]]
+            let setup = AccountSetupController(router: router, backend: backend, keychain: KeychainStore(security: native, companionPath: "/Synthetic.app/Companion"), browseHome: raceRoot)
+            await router.refresh(); await setup.refresh(configuration: candidate)
+            let captured = try XCTUnwrap(setup.preview), gate = SetupGate<SetupPreview>()
+            backend.previewGate = gate
+            let secret = try KeychainSecret("SYNTHETIC")
+            let saving = Task { await setup.save(.createConfiguration(account: account, incomingCredential: account.credential, defaultAccountId: account.id), creatingCredentialFor: account.id, secret: secret, configuration: candidate) }
+            await waitUntil { gate.waiting }
+            XCTAssertFalse(router.busy, "The initial candidate preview has not reserved destination preparation")
+            await router.selectConfiguration(other)
+            XCTAssertEqual(router.selectedConfiguration, other)
+            if returnToOriginal { await router.selectConfiguration(initial) }
+            let userSelection = router.selectedConfiguration
+            gate.release(captured); await saving.value
+            XCTAssertEqual(router.selectedConfiguration, userSelection)
+            XCTAssertEqual(try store.load().selectedConfigurationPath, userSelection?.path)
+            XCTAssertEqual(try SetupTransactionStore(configPath: candidate).inspectLease(), .absent)
+            XCTAssertTrue(native.added.isEmpty); XCTAssertEqual(backend.commits, 0)
+            XCTAssertEqual(setup.state, .ready); XCTAssertTrue(secret.isDiscarded)
+            XCTAssertNil(try SetupTransactionStore(configPath: candidate).load())
+            for path in [initial, candidate, other] { XCTAssertFalse(FileManager.default.fileExists(atPath: path.path)) }
+        }
+    }
+    func testDefaultLocationLookupCannotReturnAfterPreviewIsDiscarded() async throws {
+        let entered = expectation(description: "Default location discovery entered")
+        let gate = DispatchSemaphore(value: 0), security = HeldSetupLocationSecurity()
+        security.entered = { entered.fulfill() }; security.gate = gate
+        let local = AccountSetupController(router: router, backend: backend, keychain: KeychainStore(security: security, companionPath: "/Synthetic.app/Companion"), browseHome: root)
+        await local.refresh()
+        let lookup = Task { try await local.defaultKeychainPath() }
+        await fulfillment(of: [entered], timeout: 2)
+        local.cancelPreview(); gate.signal()
+        do { _ = try await lookup.value; XCTFail("Discarded source must reject the late discovery result") }
+        catch { XCTAssertEqual(error as? CompanionError, .mutationBusy) }
+    }
+    func testIncomingHintChangeDuringFinalRevalidationRejectsBeforeCreation() async throws {
+        let baseline = backend.previews
+        backend.onPreview = { count in
+            if count == baseline + 3 { self.backend.preview.incomingHint = .init(service: "changed", account: "changed") }
+        }
+        await setup.save(change, creatingCredentialFor: account.id, secret: try KeychainSecret("SYNTHETIC"))
+        XCTAssertTrue(native.added.isEmpty); XCTAssertEqual(backend.commits, 0)
+        XCTAssertEqual(setup.state, .ready)
+        XCTAssertNil(try SetupTransactionStore(configPath: URL(fileURLWithPath: context.configPath)).load())
     }
     func testReceiptPrecedesNativeAndBlocksBackgroundReentry() async throws {
         let entered = expectation(description: "native"), gate = DispatchSemaphore(value: 0)
@@ -321,7 +507,7 @@ import Security
     func commitSetup(_ change: SetupChange, context: ActivationContext, revision: String, operationID: String) async throws -> SetupCommitResult {
         commits += 1
         switch change {
-        case let .addAccount(a, incoming): preview.accounts.append(.init(id: a.id, displayName: a.displayName, upstreamBaseUrl: a.upstreamBaseUrl, credential: a.credential, sourceAlias: nil)); if let incoming { preview.incomingCredential = incoming }
+        case let .addAccount(a, incoming, id): preview.accounts.append(.init(id: a.id, displayName: a.displayName, upstreamBaseUrl: a.upstreamBaseUrl, credential: a.credential, sourceAlias: nil)); if let incoming { preview.incomingCredential = incoming }; if let id { preview.defaultAccountId = id }
         case let .setDefault(id, incoming): preview.defaultAccountId = id; if let incoming { preview.incomingCredential = incoming }
         case let .createConfiguration(a, incoming, id): preview.accounts = [.init(id: a.id, displayName: a.displayName, upstreamBaseUrl: a.upstreamBaseUrl, credential: a.credential, sourceAlias: nil)]; preview.defaultAccountId = id; preview.incomingCredential = incoming
         case let .migrate(accounts, incoming, id): preview.accounts = accounts.map { .init(id: $0.id, displayName: $0.displayName, upstreamBaseUrl: $0.upstreamBaseUrl, credential: $0.credential, sourceAlias: nil) }; preview.defaultAccountId = id; preview.incomingCredential = incoming
@@ -343,4 +529,15 @@ import Security
     func readRoutingMode(_ child: OwnedRouter) async throws -> ProjectRoutingMode { .off }
     func setRoutingMode(_ mode: ProjectRoutingMode, for child: OwnedRouter) async throws -> ProjectRoutingMode { mode }
     func stop(_ child: OwnedRouter) async throws -> StopOutcome { throw CompanionError.unownedChild }
+}
+
+private final class HeldSetupLocationSecurity: KeychainSecurity {
+    var entered: (() -> Void)?, gate: DispatchSemaphore?
+    func searchListPaths() throws -> [String] { [] }
+    func defaultKeychainPath() throws -> String {
+        entered?(); guard gate?.wait(timeout: .now() + 5) == .success else { throw KeychainError.unsupported }
+        return "/synthetic/held.keychain-db"
+    }
+    func metadata(keychainPath: String, query: [String: Any]) throws -> [[String: Any]] { [] }
+    func create(reference: CredentialReference, secret: UnsafeRawBufferPointer, trustedApplicationPaths: [String]) throws { throw KeychainError.unsupported }
 }

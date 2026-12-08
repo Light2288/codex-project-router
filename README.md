@@ -38,9 +38,9 @@ every desktop version, gateway, or account; see the [validation evidence](#valid
 - **Project-aware selection:** Resolve projects from explicit desktop assignments
   and saved subagent ancestry, without inspecting prompts or inferring projects
   from the active window or working directory.
-- **Accounts and an explicit default:** Create or import named account settings,
-  add accounts, and choose a default. Incoming credential verification remains
-  separate from the selected outgoing account.
+- **Guided account setup:** Confirm Codex's original key, name one API account,
+  use a saved key or paste a key, and explicitly choose the default before saving.
+  Save unfinished progress locally and resume with pasted-key re-entry.
 - **Everyday routing controls:** New managed starts begin Off. On applies saved
   project overrides; identified projects without an override inherit the default.
   Off uses the default for identified projects through the running router.
@@ -64,6 +64,8 @@ every desktop version, gateway, or account; see the [validation evidence](#valid
   macOS 14+; this deployment target does not imply verification on every OS version.
 - An existing compatible Codex HTTP Responses provider with a command-backed
   authentication helper and `supports_websockets = false`.
+- A provider API account and key. ChatGPT subscription sign-in alone does not
+  supply this custom API-provider setup.
 - The desktop state structures described in the [operating guide](docs/operating-guide.md#requirements-and-installation).
 
 ### Install and build the companion
@@ -85,16 +87,24 @@ commands are in the [operating guide](docs/operating-guide.md#run-activate-inspe
 
 ### Initial setup
 
-1. Create a private configuration through the companion, or select/import an
-   existing one. Keep it outside the checkout and application bundle.
-2. Configure outgoing accounts, explicitly choose the default, and separately
-   confirm the incoming Keychain item matching the token Codex already sends.
-3. Choose **Start router (routing Off)** explicitly. Initial provider activation
-   requires the companion's activation flow, a manual Codex restart, and a working
-   response confirmed in the app.
+1. Choose **Create a new setup**, or **Open an existing setup…** to use or import
+   existing settings. A ready setup opens directly in everyday controls.
+2. Confirm **The key Codex already uses**. Then enter the account's name and full
+   HTTPS **API address**, choose **Use a saved key** or **Paste an API key**, and
+   explicitly confirm the default account.
+3. Review and choose **Save setup**. The result is **ready to start**. You can
+   instead **Save and finish later**; pasted keys must be entered again on resume.
+4. Choose **Start router (routing Off)** when ready. Initial provider activation
+   still requires the activation flow, a manual Codex restart, and a working
+   response confirmed in the app. After integration, keep the router running
+   before Codex sends requests through it.
 
-Browsing or opening the app never starts routing. See [account and default setup](docs/operating-guide.md#account-and-default-setup)
-for prerequisites, native key entry, import behavior, and save safeguards.
+Setup can be completed while Codex uses its direct connection. Saving, browsing
+and launching the app never start routing or change that connection. See
+[account and default setup](docs/operating-guide.md#account-and-default-setup) for
+key roles, resume/import behavior and save safeguards, or the
+[isolated first-use procedure](docs/operating-guide.md#repeat-first-use-with-disposable-state)
+to repeat setup without resetting your installation.
 
 ## Everyday use
 
@@ -113,16 +123,16 @@ schema-1/schema-2 and managed schema-1 behavior stays unchanged.
 
 **Off still needs the router listener.** It suspends project overrides; it does
 not restore direct settings or authorize Stop/Quit.
-When recovery is required, use **Restore direct**, restart Codex, verify and
+When recovery is required, use **Restore original connection**, restart Codex, verify and
 confirm a direct response, then stop the owned listener when permitted. Closing
 the controls window leaves the companion running.
 
 The navy icon appears in the Dock and **⌘Tab** while controls are open, including
 when minimized or hidden. Closing controls returns the running app to the menu
-bar; **Open controls…** brings it back. **Quit** from the Dock uses the same
+bar; **Open Project Router…** brings it back. **Quit** from the Dock uses the same
 guarded recovery checks. Pinned and recent Dock items follow your macOS settings.
 
-Open a project to choose an existing account or **Use default**. **Save and apply**
+Open a project to choose an existing connection or **Use default**. **Save and apply**
 updates the exact owned running router without an ordinary Codex restart; **Save**
 is available when safely stopped and Direct, for the next explicit Start in Off.
 Choosing the named default is still an explicit override; **Use default** removes
@@ -159,8 +169,10 @@ found title requests with temporary IDs whose project origin could not be proven
 these remain blocked by default. The optional [narrow initial-title policy](docs/operating-guide.md#optional-unassigned-initial-title-policy)
 allows qualifying requests without project attribution.
 
-Current account/default setup evidence and its remaining native/live limits are
-recorded in the [account setup validation](docs/validation/companion-account-default-setup.md).
+Current guided-setup evidence and final review status are recorded in the
+[guided setup validation](docs/validation/companion-guided-account-setup.md).
+The earlier [account setup validation](docs/validation/companion-account-default-setup.md)
+retains its original scope.
 Historical reports retain their original scope. Readiness, configured account
 selection, Keychain access, desktop-loaded settings, gateway acceptance, and billing
 attribution are separate facts.

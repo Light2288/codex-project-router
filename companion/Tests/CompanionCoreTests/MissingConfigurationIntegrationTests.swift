@@ -1,5 +1,6 @@
 import XCTest
 import Security
+import Darwin
 @testable import CompanionCore
 
 /// Exercise the actual Node inspection envelope and native authorization together.
@@ -65,6 +66,77 @@ import Security
         XCTAssertEqual(receipt?.phase, .complete); XCTAssertEqual(receipt?.account, account)
         XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent(".activation.lock").path))
         XCTAssertEqual(try Data(contentsOf: home.appendingPathComponent("config.toml")), originalProvider)
+    }
+    func testCandidatePreviewAndDraftDoNotSelectUntilExplicitFinalSave() async throws {
+        let original = router.selectedConfiguration
+        let candidate = try SetupWorkspaceStore(root: root.appendingPathComponent("workspace")).allocateConfigurationDestination()
+        await router.refresh(); await setup.refresh(configuration: candidate)
+        XCTAssertEqual(setup.preview?.context.configPath, candidate.path)
+        XCTAssertEqual(router.selectedConfiguration, original)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: candidate.path)); XCTAssertTrue(native.added.isEmpty)
+        await setup.save(.createConfiguration(account: account, incomingCredential: account.credential, defaultAccountId: account.id),
+                         creatingCredentialFor: account.id, secret: try KeychainSecret("PUBLIC_SYNTHETIC"), configuration: candidate)
+        XCTAssertEqual(setup.state, .saved, setup.error ?? "No error")
+        XCTAssertEqual(router.selectedConfiguration, candidate)
+        XCTAssertEqual(native.added, [account.credential])
+        XCTAssertEqual(try Data(contentsOf: home.appendingPathComponent("config.toml")), originalProvider)
+    }
+    func testCandidateFinalSaveRejectsChangedOriginalSourceBeforeSelectionOrCreation() async throws {
+        let original = router.selectedConfiguration
+        let candidate = try SetupWorkspaceStore(root: root.appendingPathComponent("workspace")).allocateConfigurationDestination()
+        await router.refresh(); await setup.refresh(configuration: candidate)
+        let provider = home.appendingPathComponent("config.toml")
+        let changed = Data(String(decoding: originalProvider, as: UTF8.self).replacingOccurrences(of: "https://synthetic.invalid/v1", with: "https://changed.invalid/v1").utf8)
+        try changed.write(to: provider)
+        await setup.save(.createConfiguration(account: account, incomingCredential: account.credential, defaultAccountId: account.id),
+                         creatingCredentialFor: account.id, secret: try KeychainSecret("PUBLIC_SYNTHETIC"), configuration: candidate)
+        XCTAssertNotEqual(setup.state, .saved)
+        XCTAssertEqual(router.selectedConfiguration, original)
+        XCTAssertTrue(native.added.isEmpty); XCTAssertFalse(FileManager.default.fileExists(atPath: candidate.path))
+        XCTAssertEqual(try Data(contentsOf: provider), changed)
+    }
+    func testPendingSaveCannotReplaceReadySelectedConfiguration() async throws {
+        await router.refresh(); await setup.refresh()
+        await setup.save(.createConfiguration(account: account, incomingCredential: account.credential, defaultAccountId: account.id))
+        XCTAssertEqual(setup.state, .saved)
+        let bytes = try Data(contentsOf: config)
+        let candidate = try SetupWorkspaceStore(root: root.appendingPathComponent("workspace")).allocateConfigurationDestination()
+        await setup.refresh(configuration: candidate)
+        await setup.save(.createConfiguration(account: account, incomingCredential: account.credential, defaultAccountId: account.id),
+                         creatingCredentialFor: account.id, secret: try KeychainSecret("PUBLIC_SYNTHETIC"), configuration: candidate)
+        XCTAssertNotEqual(setup.state, .saved); XCTAssertEqual(router.selectedConfiguration, config)
+        XCTAssertEqual(try Data(contentsOf: config), bytes); XCTAssertTrue(native.added.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: candidate.path))
+    }
+    func testPendingSaveRejectsFreshCurrentAndCandidateLeasesBeforeSelection() async throws {
+        for lockCurrent in [true, false] {
+            let candidate = try SetupWorkspaceStore(root: root.appendingPathComponent("workspace-\(UUID())")).allocateConfigurationDestination()
+            await router.refresh(); await setup.refresh(configuration: candidate)
+            let locked = lockCurrent ? config! : candidate
+            let preview = try await backend.previewSetup(configPath: locked, browseHome: home)
+            let evidence = SetupTransactionStore(configPath: locked)
+            try evidence.begin(context: preview.context, operationID: UUID().uuidString, receipt: nil)
+            await setup.save(.createConfiguration(account: account, incomingCredential: account.credential, defaultAccountId: account.id),
+                             creatingCredentialFor: account.id, secret: try KeychainSecret("PUBLIC_SYNTHETIC"), configuration: candidate)
+            XCTAssertEqual(router.selectedConfiguration, config); XCTAssertTrue(native.added.isEmpty)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: candidate.path)); XCTAssertFalse(FileManager.default.fileExists(atPath: config.path))
+            try evidence.cancelBeforeMutation()
+        }
+    }
+    func testPendingSaveRejectsOccupiedPortBeforeSelectionOrKeyCreation() async throws {
+        let candidate = try SetupWorkspaceStore(root: root.appendingPathComponent("workspace")).allocateConfigurationDestination()
+        await router.refresh(); await setup.refresh(configuration: candidate)
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        XCTAssertGreaterThanOrEqual(fd, 0); guard fd >= 0 else { return }
+        defer { close(fd) }
+        var address = sockaddr_in(); address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size); address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = UInt16(8787).bigEndian; address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        let bound = withUnsafePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
+        XCTAssertEqual(bound, 0); guard bound == 0 else { return }; XCTAssertEqual(listen(fd, 1), 0)
+        await setup.save(.createConfiguration(account: account, incomingCredential: account.credential, defaultAccountId: account.id),
+                         creatingCredentialFor: account.id, secret: try KeychainSecret("PUBLIC_SYNTHETIC"), configuration: candidate)
+        XCTAssertEqual(router.selectedConfiguration, config); XCTAssertTrue(native.added.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: candidate.path))
     }
     func testRealMissingBridgeKeepsProviderRecoveryEvidenceBlockingBeforeNativeCreation() async throws {
         for name in ["activation.json", "codex-config-11111111-1111-4111-8111-111111111111.toml", "account-setup-checkpoint-synthetic.json"] {

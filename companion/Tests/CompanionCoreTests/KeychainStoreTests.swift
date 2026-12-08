@@ -199,6 +199,18 @@ final class KeychainStoreTests: XCTestCase {
         XCTAssertEqual(fake.paths, fake.searchPaths); XCTAssertEqual(fake.added.count, 0)
     }
 
+    func testDefaultPathDiscoveryRejectsUnsafePathsWithoutReadingItems() async throws {
+        let fake = FakeKeychainSecurity()
+        let store = KeychainStore(security: fake, companionPath: "/Synthetic.app/Contents/MacOS/Companion")
+        for path in ["relative", "/bad\0path", "/bad\npath", "/" + String(repeating: "p", count: 1024)] {
+            fake.defaultPath = path
+            do { _ = try await store.defaultKeychainPath(); XCTFail("Unsafe default path is unsupported") }
+            catch { XCTAssertEqual(error as? KeychainError, .unsupported) }
+        }
+        XCTAssertTrue(fake.queries.isEmpty); XCTAssertTrue(fake.added.isEmpty); XCTAssertEqual(fake.searchListReads, 0)
+        XCTAssertEqual(fake.defaultPathOffMainThread, [true, true, true, true])
+    }
+
     func testAmbiguousMetadataFailsWithoutFallbackOrAdd() async throws {
         let fake = FakeKeychainSecurity(); fake.rows = Array(repeating: [kSecAttrService as String: reference.service, kSecAttrAccount as String: reference.account], count: 2)
         let store = KeychainStore(security: fake, companionPath: "/Synthetic.app/Contents/MacOS/Companion")
@@ -252,12 +264,17 @@ final class FakeKeychainSecurity: KeychainSecurity {
     var onCreate: (() -> Void)?, onMetadata: (() -> Void)?
     var rowsByPath: [String: [[String: Any]]] = [:], metadataFailuresByPath: [String: KeychainError] = [:]
     var searchListFailure: KeychainError?, searchListReads = 0, metadataOffMainThread: [Bool] = []
+    var defaultPathFailure: KeychainError?, defaultPathReads = 0, defaultPathOffMainThread: [Bool] = []
     func searchListPaths() throws -> [String] {
         searchListReads += 1
         if let searchListFailure { throw searchListFailure }
         return searchPaths
     }
-    func defaultKeychainPath() throws -> String { defaultPath }
+    func defaultKeychainPath() throws -> String {
+        defaultPathReads += 1; defaultPathOffMainThread.append(!Thread.isMainThread)
+        if let defaultPathFailure { throw defaultPathFailure }
+        return defaultPath
+    }
     func metadata(keychainPath: String, query: [String: Any]) throws -> [[String: Any]] {
         onMetadata?(); queries.append(query); paths.append(keychainPath)
         metadataOffMainThread.append(!Thread.isMainThread)

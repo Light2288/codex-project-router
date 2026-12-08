@@ -54,6 +54,11 @@ public struct KeychainMetadataListing: Equatable {
     public let omittedItemCount: Int
 }
 
+public struct ScopedKeychainMetadataListing: Equatable {
+    public let keychainPath: String
+    public let listing: KeychainMetadataListing
+}
+
 public final class KeychainStore {
     private let security: KeychainSecurity
     private let companionPath: String
@@ -64,7 +69,8 @@ public final class KeychainStore {
     public func defaultKeychainPath() async throws -> String {
         try await execute {
             let path = try self.security.defaultKeychainPath()
-            guard path.hasPrefix("/"), !path.contains("\0") else { throw KeychainError.unsupported }
+            guard path.hasPrefix("/"), path.utf16.count <= 1024,
+                  !path.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else { throw KeychainError.unsupported }
             return path
         }
     }
@@ -167,7 +173,11 @@ private final class NativeKeychainSecurity: KeychainSecurity {
     }
     func defaultKeychainPath() throws -> String {
         var keychain: SecKeychain?; try check(SecKeychainCopyDefault(&keychain))
-        guard let keychain else { throw KeychainError.unsupported }; return try path(keychain)
+        guard let keychain else { throw KeychainError.unsupported }
+        let value = try path(keychain)
+        // Discovery must promise the same file-backed reader compatibility as an explicit item query.
+        _ = try openKeychain(value)
+        return value
     }
     func metadata(keychainPath: String, query: [String: Any]) throws -> [[String: Any]] {
         var query = query; query[kSecMatchSearchList as String] = [try openKeychain(keychainPath)]

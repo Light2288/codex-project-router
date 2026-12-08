@@ -1,5 +1,6 @@
 import AppKit
-import ApplicationServices
+import CoreGraphics
+@preconcurrency import ApplicationServices
 import SwiftUI
 import XCTest
 
@@ -72,11 +73,16 @@ import XCTest
             }
             try await Task.sleep(for: .milliseconds(50))
         }
-        let dialog = try XCTUnwrap(panel, "Missing native Save panel; \(lastReadError ?? "no accessibility read errors")")
+        let locked = (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool == true
+        let dialog = try XCTUnwrap(panel, "Missing native Save panel; \(lastReadError ?? "no accessibility read errors"); sessionLocked=\(locked). Native acceptance requires an unlocked session.")
         let name = try XCTUnwrap(find("saveAsNameTextField", in: dialog), lastReadError ?? "Missing filename field")
         let save = try XCTUnwrap(find("OKButton", in: dialog), lastReadError ?? "Missing Save button")
         XCTAssertEqual(AXUIElementSetAttributeValue(name, kAXValueAttribute as CFString, destination.lastPathComponent as CFString), .success)
-        XCTAssertEqual(AXUIElementPerformAction(save, kAXPressAction as CFString), .success)
+        // Leave the main thread available for the native window's completion callback.
+        let accepted = await withCheckedContinuation { continuation in
+            DispatchQueue.global().async { continuation.resume(returning: AXUIElementPerformAction(save, kAXPressAction as CFString)) }
+        }
+        XCTAssertEqual(accepted, .success)
     }
 
     func dialog(containing text: String) async throws -> NSWindow {
@@ -91,11 +97,27 @@ import XCTest
         return try XCTUnwrap(nil as NSWindow?, "Missing native dialog")
     }
 
-    func pressKey(_ characters: String, keyCode: UInt16, in target: NSWindow) throws {
-        let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+    func pressKey(_ characters: String, keyCode: UInt16, in target: NSWindow, modifiers: NSEvent.ModifierFlags = []) throws {
+        let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers,
             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: target.windowNumber,
             context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: keyCode))
         if !target.performKeyEquivalent(with: event) { target.sendEvent(event) }
+    }
+
+    /// Native buttons may track Space until key-up; queue its release before entering that loop.
+    func pressAndReleaseKey(_ characters: String, keyCode: UInt16, in target: NSWindow) throws {
+        let timestamp = ProcessInfo.processInfo.systemUptime
+        let down = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+            timestamp: timestamp, windowNumber: target.windowNumber, context: nil,
+            characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: keyCode))
+        let up = try XCTUnwrap(NSEvent.keyEvent(with: .keyUp, location: .zero, modifierFlags: [],
+            timestamp: timestamp + 0.01, windowNumber: target.windowNumber, context: nil,
+            characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: keyCode))
+        NSApp.postEvent(up, atStart: true)
+        target.sendEvent(down)
+        if let release = NSApp.nextEvent(matching: .keyUp, until: Date(), inMode: .default, dequeue: true) {
+            target.sendEvent(release)
+        }
     }
 
     func snapshot(_ name: String, in target: NSWindow) throws {
@@ -162,4 +184,11 @@ private enum NativeSelectionError: Error { case unavailable }
         try host.selectText("café 🧭\nstatus — ready", range: NSRange(location: 5, length: 2))
         XCTAssertEqual(try host.copySelection(), "🧭")
     }
+}
+
+/// A locked console cannot supply native foreground input or remote file-panel actions.
+@MainActor func requireUnlockedNativeSession() throws {
+    let session = CGSessionCopyCurrentDictionary() as? [String: Any]
+    try XCTSkipIf(session?["CGSSessionScreenIsLocked"] as? Bool == true,
+        "Requires an unlocked macOS session; native interaction acceptance remains pending.")
 }

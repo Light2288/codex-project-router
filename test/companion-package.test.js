@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, readFile, readdir, rm, cp, stat, realpath, symlink, rmdir } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, readdir, rm, cp, stat, lstat, realpath, symlink, rmdir } from 'node:fs/promises';
 import { tmpdir, homedir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +21,8 @@ try {
 const run = promisify(execFile);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const builtApp = join(root, 'dist/Codex Project Router.app');
+// Never require a screen reader or an attended AX session in the normal suite.
+const manualUIChecks = process.env.ROUTER_MANUAL_UI_CHECKS === '1';
 const brandingNames = ['AppIcon.icns','Assets.car','CompanionIcon.png','MenuBarIconTemplate.tiff'];
 const brandingProbe = join(root,'test/helpers/branding-package-probe.swift');
 const projectlessProbe = join(root,'test/helpers/projectless-package-probe.mjs');
@@ -390,6 +392,7 @@ try {
   const sources = ['WireTypes.swift','ProjectListTypes.swift','AssignmentTypes.swift','AccountTypes.swift','KeychainStore.swift','SetupTransactionStore.swift'];
   const compiled = await run('/usr/bin/xcrun',['swiftc','-parse-as-library','-target','arm64-apple-macos14.0',
     ...sources.map(name=>join(root,'companion/Sources/CompanionCore',name)),
+    join(root,'companion/Tests/CompanionAppTests/OwnedScratchKeychain.swift'),
     join(root,'test/helpers/keychain-package-probe.swift'),'-o',executable],{maxBuffer:256*1024,timeout:60_000});
   assert.equal(compiled.stdout,'');
   const diagnostics = compiled.stderr.split('\n').filter(line=>/:\d+:\d+: warning:/.test(line));
@@ -400,7 +403,8 @@ try {
   const result = lifecycle.start(executable,[nativeRoot,node,reader,join(app,'Contents/Resources/router/src/credentials.js')],options);
   result.child.stdin.end();
   assert.deepEqual(await lifecycle.wait(result,20_000),[0,null]);
-  assert.equal(result.stdout,'native-keychain-cleanup-pass\nnative-keychain-package-pass\n');
+  assert.match(result.stdout,/^native-keychain-default-query-pass\nnative-keychain-system-membership-count-[0-9]+\nnative-keychain-explicit-scope-pass\nnative-keychain-cleanup-pass\nnative-keychain-package-pass\n$/);
+  t.diagnostic(result.stdout.includes('native-keychain-system-membership-count-0') ? 'System Keychain membership was not observed; default-scope native query passed using a unique absent synthetic filter.' : 'System Keychain membership observed; default-scope native query passed using a unique absent synthetic filter.');
   assert.equal(result.stderr,'');
   assert.deepEqual(await readdir(nativeRoot),[],'owned scratch Keychain directory must be removed');
   nativeCleanupVerified = true;
@@ -439,7 +443,7 @@ setInterval(()=>{},1000);
     })(),
   ]);
   assert.deepEqual(stalledExit,[1,null]);
-  assert.equal(stalled.stdout,'native-keychain-cleanup-pass\nnative-keychain-package-fail\n');
+  assert.match(stalled.stdout,/^native-keychain-default-query-pass\nnative-keychain-system-membership-count-[0-9]+\nnative-keychain-explicit-scope-pass\nnative-keychain-cleanup-pass\nnative-keychain-package-fail\n$/);
   assert.equal(stalled.stderr,'native-probe-failed-bundled-reader\n');
   assert.deepEqual(await readdir(stalledRoot),[]);
   stalledCleanupVerified = true;
@@ -718,6 +722,76 @@ test('assembly copies the explicit production allowlist and rejects dependency d
   await assert.rejects(assembleCompanion({binaryPath:binary,routerRoot:router,outputPath:join(dir,'Bad.app')}), /pinned/);
 });
 
+if (manualUIChecks) {
+  test('native clean signed app displays welcome in an isolated home', {timeout:60_000}, async t => {
+    if (!await requireBuiltApp(t)) return;
+    const lifecycle = processes(t), dir = await temporary(t), app = join(dir,'Clean Setup App.app');
+    await cp(builtApp,app,{recursive:true});
+    // Foundation normalizes temporary /private/var paths; workspace storage
+    // deliberately requires the exact canonical descriptor path.
+    const home = await mkdtemp(join(await realpath(join(homedir(),'Library/Caches')),'codex-router-clean-home-'));
+    const homeIdentity = await lstat(home);
+    assert.ok(homeIdentity.isDirectory());
+    assert.equal(homeIdentity.uid,process.getuid());
+    assert.equal(homeIdentity.mode & 0o7777,0o700);
+    t.after(async () => {
+      const current = await lstat(home);
+      assert.ok(current.isDirectory(),'Keep replaced home evidence instead of removing it');
+      for (const key of ['dev','ino','uid']) assert.equal(current[key],homeIdentity[key],'Owned home identity changed');
+      await rm(home,{recursive:true});
+    });
+    const codexHome = join(home,'.codex');
+    await mkdir(codexHome,{mode:0o700});
+    // Model a normal Node installation; keep application/private state genuinely absent.
+    const node = await realpath(process.execPath), nodeBin = join(home,'.nvm/versions/node/v24.0.0/bin');
+    await mkdir(nodeBin,{recursive:true}); await symlink(node,join(nodeBin,'node'));
+    const store = join(home,'.codex-project-router/companion');
+    await assert.rejects(stat(join(home,'.codex-project-router')),{code:'ENOENT'});
+    const providerPath = join(codexHome,'config.toml');
+    const provider = 'model_provider = "synthetic"\n[model_providers.synthetic]\nbase_url = "https://synthetic.invalid/v1"\nwire_api = "responses"\nsupports_websockets = false\n[model_providers.synthetic.auth]\ncommand = "/synthetic/must-not-run"\nargs = []\n';
+    await writeFile(providerPath,provider,{mode:0o600});
+    const env = {HOME:home,CFFIXED_USER_HOME:home,PATH:'/usr/bin:/bin',TMPDIR:tmpdir(),LANG:'en_US.UTF-8'};
+    const profile = join(dir,'deny-live-and-checkout.sb');
+    const denied = [...new Set([root,await realpath(root),join(homedir(),'.codex'),join(homedir(),'.codex-project-router')])];
+    await writeFile(profile,'(version 1)\n(allow default)\n'+denied.map(path=>`(deny file-read* file-write* (subpath ${JSON.stringify(path)}))\n`).join('')+'(deny network-outbound)\n');
+    const probe = join(dir,'setup-window-probe.swift');
+    await cp(join(root,'test/helpers/setup-window-probe.swift'),probe);
+    const native = await launchObservedNative({lifecycle,cwd:dir,env,deadline:Date.now()+20_000,launch(){
+      const tracked = lifecycle.start('/usr/bin/sandbox-exec',['-f',profile,join(app,'Contents/MacOS/CodexProjectRouter')],{cwd:dir,env});
+      tracked.child.stdin.end(); return tracked;
+    }});
+    const {stdout:locks} = await run('/usr/sbin/lsof',['-a','-p',String(native.child.pid),'-Fn'],{timeout:5000});
+    assert.ok(locks.split('\n').includes('n'+join(store,'instance.lock')));
+    assert.ok(!locks.split('\n').includes('n'+join(homedir(),'.codex-project-router/companion/instance.lock')));
+    const observation = await run('/usr/bin/swift',[probe,String(native.child.pid),'welcome'],{cwd:dir,env,timeout:10_000,maxBuffer:8192});
+    assert.equal(observation.stdout,'setup-native-clean-welcome-pass\n');
+    assert.equal(observation.stderr,'');
+    assert.deepEqual(JSON.parse(await readFile(join(store,'state.json'),'utf8')),{schemaVersion:1});
+    await assert.rejects(stat(join(home,'.codex-project-router/config.json')),{code:'ENOENT'});
+    assert.equal(await readFile(providerPath,'utf8'),provider);
+    await lifecycle.stop(native);
+    // A remembered file may disappear between launches. Inspection and Check again
+    // must preserve that selection without recreating the setup or claiming recovery.
+    const missingDirectory = join(home,'missing-setup');
+    await mkdir(missingDirectory,{mode:0o700});
+    const missingConfig = join(missingDirectory,'config.json');
+    await writeFile(join(store,'state.json'),JSON.stringify({schemaVersion:1,selectedConfigurationPath:missingConfig}),{mode:0o600});
+    const missing = await launchObservedNative({lifecycle,cwd:dir,env,deadline:Date.now()+20_000,launch(){
+      const tracked = lifecycle.start('/usr/bin/sandbox-exec',['-f',profile,join(app,'Contents/MacOS/CodexProjectRouter')],{cwd:dir,env});
+      tracked.child.stdin.end(); return tracked;
+    }});
+    const missingObservation = await run('/usr/bin/swift',[probe,String(missing.child.pid),'missing'],{cwd:dir,env,timeout:10_000,maxBuffer:8192});
+    assert.equal(missingObservation.stdout,'setup-native-remembered-missing-pass\n'); assert.equal(missingObservation.stderr,'');
+    const {stdout:missingLocks} = await run('/usr/sbin/lsof',['-a','-p',String(missing.child.pid),'-Fn'],{timeout:5000});
+    assert.ok(missingLocks.split('\n').includes('n'+join(store,'instance.lock')));
+    assert.equal(JSON.parse(await readFile(join(store,'state.json'),'utf8')).selectedConfigurationPath,missingConfig);
+    await assert.rejects(stat(missingConfig),{code:'ENOENT'});
+    assert.equal(await readFile(providerPath,'utf8'),provider);
+    await lifecycle.stop(missing);
+    t.diagnostic('Signed relocated app: external native AX observed clean welcome then remembered-missing guidance and Check again; unchanged selection/provider, no configuration recreation, exact synthetic locks owned and children reaped under live-home/checkout/network denial.');
+  });
+}
+
 test('relocated signed app runs bundled inspection and synthetic lifecycle without GUI PATH', {timeout:120_000}, async t => {
   if (!await requireBuiltApp(t)) return;
   const lifecycle = processes(t);
@@ -980,6 +1054,25 @@ test('native relocated app and bundled controls work with checkout reads denied 
     upstreamBaseUrl:upstream.url+'/alternative',credential:syntheticReference('alternative')};
   const addition = await bridge({action:'setup_preview',configPath});
   assert.equal((await setupCommit(bridge,configPath,addition,{kind:'add_account',account:otherAccount})).setupState,'ready');
+  // Relaunch against the now-ready synthetic file so startup, rather than an
+  // inferred timer update, must expose the everyday native controls.
+  await lifecycle.stop(native);
+  const readyNative = await launchObservedNative({lifecycle,cwd:dir,env,deadline:Date.now()+20_000,launch(){
+    const tracked = start(join(app,'Contents/MacOS/CodexProjectRouter'),[]);
+    tracked.child.stdin.end(); return tracked;
+  }});
+  if (manualUIChecks) {
+    const readyProbe = join(dir,'setup-window-probe.swift');
+    await cp(join(root,'test/helpers/setup-window-probe.swift'),readyProbe);
+    const readyObservation = await run('/usr/bin/swift',[readyProbe,String(readyNative.child.pid),'ready'],{cwd:dir,env,timeout:10_000,maxBuffer:8192});
+    assert.equal(readyObservation.stdout,'setup-native-ready-controls-pass\n'); assert.equal(readyObservation.stderr,'');
+  }
+  const {stdout:readyLocks} = await run('/usr/sbin/lsof',['-a','-p',String(readyNative.child.pid),'-Fn'],{cwd:dir,env,timeout:5000});
+  assert.ok(readyLocks.split('\n').includes('n'+join(store,'instance.lock')));
+  assert.equal(await readFile(providerPath,'utf8'),original);
+  t.diagnostic(manualUIChecks
+    ? 'Manual AX profile observed the named default, stopped status, enabled Start and Setup/Overview return; synthetic instance.lock ownership independently verified.'
+    : 'Ready setup relaunched with its own on-screen window and verified synthetic instance.lock; AX labels/actions belong to the explicit manual UI profile.');
   const before = await bridge({action:'inspect',configPath});
   assert.equal(before.configuration.mode,'accounts'); assert.equal(before.configuration.setupState,'ready');
   assert.equal(before.configuration.defaultAccount.displayName,'Synthetic default');
@@ -1028,7 +1121,7 @@ test('native relocated app and bundled controls work with checkout reads denied 
   assert.deepEqual(await readFile(configPath),configBytes);
   await lifecycle.stop(server);
   assert.equal((await bridge({action:'inspect',configPath})).provider.proxyReady,false);
-  await lifecycle.stop(native);
+  await lifecycle.stop(readyNative);
   assert.equal(upstream.connections(),0);
   await reusablePort(port);
   t.diagnostic('Under the same Seatbelt policy: bundled inspection/catalog, stopped assignment Save and next Start Off, owned live assign/switch/remove with applied health fingerprints, persistent get/set On/Off, retained listener/provider/recovery, zero upstream connections, activation and byte-exact rollback passed; both tracked children exited and the selected synthetic port was reusable. No GUI control action is inferred.');
