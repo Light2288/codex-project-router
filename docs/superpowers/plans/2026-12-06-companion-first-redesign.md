@@ -364,8 +364,8 @@ through current HEAD, including both documentation and product changes.
 - [x] **Step 1 — Write delivered usage and limitations.** Describe Overview/Projects/Setup, connection/key/default meanings, storage/Open, pause/resume and later tasks, explicit start/connect/On-Off, restore/reply/stop, close versus Quit, and new startup/missing-state handling. Preserve prerequisites and complete isolated-fixture instructions. In the validation record link all 26 criteria to actual evidence, inventory all inspected surfaces and label unchecked native/provider/usability work accurately. Keep earlier increment records unchanged.
 - [x] **Step 2 — Run the final verification sequence.** Run `npm run companion:test`, `npm run companion:build`, `npm test`, `npm run companion:package-test`, then `git diff --check`, strictly sequentially. Expect current native/core/Node behavior passing, a current ad-hoc signed local bundle, zero required package skips and clean whitespace. Record actual counts, skips/diagnostics and the source/build identity, not historical totals. A required native check that could not run stays incomplete; resolve its environmental precondition or report the remaining blocker without claiming the increment verified.
 - [x] **Step 3 — Finish local documentation commits.** Commit complete usage/validation evidence as `docs: explain and validate companion first redesign`; ensure all app changes are committed on the implementation branch. Confirm only this approved increment and necessary fixture changes were introduced, and that real data/settings remain untouched. The final rebuilt app corresponds to the recorded product source; documentation-only closeout need not rebuild unchanged product.
-- [ ] **Step 4 — Complete the independent final review.** Apply `personal-workflows:code-review` for the required sequential specification review, then quality review, of the entire redesign diff against its approved spec/plan and UX principles. Resolve in-scope findings with meaningful regression/native evidence, then re-review as that workflow requires. If source changes, rerun affected checks and the necessary current-build verification; do not present an older app as the reviewed result. Never substitute self-review or automated success for the independent gate.
-- [ ] **Step 5 — Report and stop.** Record final review dispositions and local commit/build identity. Present the ready-to-open local app path, navigation/result overview, verified checks, known diagnostics and unobserved comprehension/provider/platform limits. State installed Node 24 and local ad-hoc-signing prerequisites. Stop before subsequent scope, push or merge; the user's working-build review is the next product feedback step, not a prerequisite for marking synthetic evidence honestly.
+- [x] **Step 4 — Complete the independent final review.** Apply `personal-workflows:code-review` for the required sequential specification review, then quality review, of the entire redesign diff against its approved spec/plan and UX principles. Resolve in-scope findings with meaningful regression/native evidence, then re-review as that workflow requires. If source changes, rerun affected checks and the necessary current-build verification; do not present an older app as the reviewed result. Never substitute self-review or automated success for the independent gate.
+- [x] **Step 5 — Report and stop.** Record final review dispositions and local commit/build identity. Present the ready-to-open local app path, navigation/result overview, verified checks, known diagnostics and unobserved comprehension/provider/platform limits. State installed Node 24 and local ad-hoc-signing prerequisites. Stop before subsequent scope, push or merge; the user's working-build review is the next product feedback step, not a prerequisite for marking synthetic evidence honestly.
 
 ## Criterion traceability
 
@@ -486,3 +486,21 @@ current-product observations. Product source `e0e2813`, Sources tree
 `070ed823462d2fc85de9331b9d4d6285e18a82db45a4ebb9345397bdf4188283`.
 Task7 acceptance is complete; Task8 independent review and final local closeout
 remain. No new user participation or VoiceOver rerun is required.
+
+
+## Local delivery closeout — 2026-12-08
+
+Tasks1–8 are complete. The sole integrated final gate reviewed
+`f63f5c1..a3784e0`: specification PASS, then quality PASS with two Minor findings,
+no Critical/Important findings and no declined-to-judge behaviors. Package identity,
+reviewer identities, verified outcomes, three execution rulings and both deferred
+minors are preserved in [validation](../../validation/companion-first-redesign.md).
+The native execution policy defers those minors; no fix pass/re-review was needed.
+The reviewed product/test source and executable are unchanged by this closeout.
+
+The signed local app and native images remain available. An older real companion
+instance is intentionally untouched; use guarded Quit and reopen the rebuilt app
+for review. No additional listening is required, and VoiceOver checks remain
+manual only. Retain this branch/checkout locally, remove only this plan's scratch
+workspace after committing the evidence, and stop before any later increment,
+push or merge.

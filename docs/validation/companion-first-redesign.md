@@ -6,7 +6,7 @@
 
 **Slug:** companion-first-redesign
 
-**Status:** Native and human-observed VoiceOver checks complete; current unattended sequence passed; independent review pending.
+**Status:** Local delivery verified; sequential specification and quality reviews passed, with two deferred Minor findings.
 
 **Spec:** [Approved specification](../superpowers/specs/2026-12-06-companion-first-redesign.md)
 
@@ -273,8 +273,63 @@ their bounded escalation and verified the exact PIDs/process group absent.
 
 ## Independent final review and local delivery
 
-The one integrated sequential specification/quality review is pending. No review
-pass or verified-delivery claim is made yet. No worktree, push, merge or additional
-increment is authorized. Distribution packaging, runtime bundling, notarization,
-full assistive-technology certification, nontechnical comprehension and a live
-provider run remain outside the claims of this local verification.
+The sole integrated whole-branch review used one immutable self-contained package,
+base `f63f5c188a21417a042d27b5388ebdf1feba82d6` through
+`a3784e0b6a2c2163088a6932de75e2027dcf906e` (39 changed files). The package included
+the approved artifacts, complete diff/changed contents, production Swift context,
+UX instructions, observed evidence and execution rulings.
+
+- GATE_RUN_ID: `2cdefa3c-f910-4a69-9a97-ac8ca8ab8bff`
+- REVIEWED_STATE_ID: `a3784e0b6a2c2163088a6932de75e2027dcf906e-6ac145c2-49e6-46d7-bed7-01860188d714`
+- PACKAGE_SHA256: `8f409c579a3f9db40e46d4aad1aa513fdef37a41bfb0db599861c2ca5a369dd5`
+
+`review-spec` (`gpt-6-luna`, high) returned **SPEC REVIEW: PASS** with no missing or
+extra scope. It verified matching39-entry diff/file lists, all acceptance areas,
+the five Review Focus cases and preserved safeguards. Only after that PASS,
+`review-quality` (`gpt-6.1-sol`, high) returned **QUALITY REVIEW: PASS**, with no
+Critical/Important defect and two Minor findings. Each reviewer independently
+verified and echoed all identities; the caller rechecked the unchanged package
+hash. Both declined-to-judge lists were empty. Neither ran tests/GUI/VoiceOver,
+edited files or dispatched another reviewer.
+
+The caller checked the findings against actual code and graded their user effect:
+
+1. **Minor, deferred — native disabled choices.** `CompanionStyle.swift:88` does
+   not forward SwiftUI's enabled environment to its native radio button. In the
+   assignment editor, keyboard/accessibility activation may change the transient
+   draft selection during loading, saving or reconciliation. Presentation/core
+   save guards remain authoritative, and the accepted save captures its account
+   ID before awaiting; the observed risk is misleading interaction, not a changed
+   in-flight target or authorization bypass. Follow-up should forward enabled
+   state and cover disabled native activation.
+2. **Minor, deferred — stale reference sentence.** `companion/README.md:178–179`
+   still calls foreground focus validation pending. The unlocked observation and
+   current evidence in this record supersede that sentence. Follow-up should
+   align its wording with completed changed-blocker/identical-poll checks.
+
+The selected native execution policy defers Minor findings and permits one fix
+pass only for Critical/Important findings. No fix pass or repeated whole-branch
+review was needed. No other findings or declined judgments were dropped. Final
+closeout edits update only documentation/lifecycle; reviewed product/tests and
+binary identity remain unchanged.
+
+All eight plan tasks are complete at the approved local endpoint. The existing
+checkout and branch `refactor/companion-first-redesign` are retained with local
+commits; no push, merge, new worktree or later increment was started. Only this
+plan's scratch workspace is removed after the committed closeout; local `.build`
+images and the signed app remain available for review. Completed current fixtures
+passed their own cleanup assertions; no broad cache deletion or real-state cleanup
+was performed.
+
+An existing companion process started on2026-11-25 is still running in its real
+context and was left untouched. To review the rebuilt app, use its guarded
+**Quit** command, resolve any genuine recovery obligation it presents, then open
+`dist/Codex Project Router.app`. Closing its controls window leaves it running;
+opening the bundle while that older instance is alive can show the old interface.
+No force termination or automatic provider/routing change is part of delivery.
+
+Installed Node24 and local ad-hoc signing remain prerequisites. Distribution
+packaging, runtime bundling, notarization, full assistive-technology certification,
+nontechnical comprehension, real-provider success and testing on every supported
+macOS version remain outside this local verification's claims. No further attended
+VoiceOver check is needed for this increment.
