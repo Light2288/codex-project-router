@@ -2,11 +2,11 @@
 
 **Created:** 2026-12-06
 
-**Updated:** 2026-12-06
+**Updated:** 2026-12-08
 
 **Slug:** companion-first-redesign
 
-**Status:** Implementation present; acceptance incomplete while the macOS session is locked.
+**Status:** Native and human-observed VoiceOver checks recorded; final packaged AX verification and independent review pending.
 
 **Spec:** [Approved specification](../superpowers/specs/2026-12-06-companion-first-redesign.md)
 
@@ -182,3 +182,104 @@ must be inspected by exact identity before cleanup, never by deleting a broad
 Caches/temp pattern. All completed native Keychain/package fixture cleanup
 assertions passed. The rebuilt app is available locally, with verification still
 incomplete. Do not push, merge or start another increment.
+
+
+## Unlocked continuation — 2026-12-08
+
+The user reported that the Mac was unlocked and authorized continuation. The
+unlocked run exposed a stale destination-instruction Copy expectation and a real
+SwiftUI recovery-focus failure. The expected wording was updated without weakening
+Copy/Cancel/no-write assertions. Recovery and Setup guidance now reuse the native
+selectable feedback field and its announcement behavior. The changed-blocker test
+failed before this change, then all13 QuitGuidance cases passed, including actual
+native first-responder focus and no refocus on an identical poll. No core Stop/
+Quit authority changed.
+
+Unlocked scoped results: setup actions18/18 (both native panels), assignment
+editor17/17 (physical keyboard), QuitGuidance13/13 and redesign8/8, with zero
+skips in these runs. The rebuilt packaged app passed32/32, zero skips, including
+actual welcome, safe remembered-missing/recheck, ready Setup/Overview return,
+source denial, native Keychain/reader and owned cleanup. The first missing-file
+fixture had an absent parent directory; core correctly retained recovery. Giving
+it a canonical private existing parent made the intended safe-missing fixture
+valid, without changing any production safeguard. The probe now inspects only
+the exact app's window tree, excluding application menus.
+
+VoiceOver is enabled. Its AppleScript cursor/phrase/caption access returned
+unsupported/no-object errors on this macOS; native reader-window queries also
+returned AXCannotComplete. Attempts are failed probes, not spoken-output evidence.
+One initial attempt was interrupted when the user accidentally stopped VoiceOver;
+the same interface failures also occurred with it active. The new explicit
+`testVoiceOverObservationFixture` presents only synthetic production views,
+native saved-key lookup feedback and recovery guidance for actual listening. Its
+normal-suite skip is intentional; a fixture pass proves integrity, not that the
+speech was understood or even output. The listening observation is recorded
+separately when received. No scripting-security preference was enabled.
+
+To repeat that observation, enable VoiceOver, create a command file named
+`voiceover-stage` in this plan's `.superpowers/sdd/` directory with `navigation`,
+and run:
+
+```sh
+ROUTER_VOICEOVER_STAGE_FILE="$PWD/.superpowers/sdd/2026-12-06-companion-first-redesign/voiceover-stage" \
+  swift test --package-path companion --filter CompanionRedesignTests/testVoiceOverObservationFixture
+```
+
+Wait for `voiceover-stage.ready` (SwiftPM buffers test stdout), then write `result`,
+`recovery`, and finally `done`, allowing time to listen at each stage. The fixture
+preserves initial app activation and VoiceOver state, creates no key, starts no
+router and does not confirm a reply or Quit. Its1800-second bound accommodates
+interactive observation. The readiness signal is removed on normal cleanup.
+
+
+### Observed VoiceOver feedback
+
+The user listened to the owned synthetic production views and reported:
+
+- Navigation/search: the search label, “edit text”, and text-field/scroll-area
+  interaction instructions were spoken.
+- Recovery: “The previous blocker has cleared. Choose Quit again.”
+- Saved-key result in the actual guide: “No saved keys found here. etc (the search
+  result message)”.
+
+An earlier separate footer-feedback sample was not accepted as result evidence:
+the user heard “Running assignment unconfirmed. Refresh to check the owned
+router”, so the check was repeated through the real Saved API keys screen with
+an empty synthetic metadata source. No real Keychain was queried. The paced
+fixture's final recovery reactivation asserted active/key-window after the user
+returned to chat; macOS did not grant that activation, producing two fixture
+assertion failures at closeout. This does not establish successful automatic
+foreground activation, and the actual spoken observations above remain separate
+from that fixture integrity result. Normal automated suites keep the manual
+observation fixture explicitly skipped; it is not an automatic VoiceOver pass.
+
+This is a representative screen-reader smoke check, not full assistive-technology
+certification, a nontechnical usability study, or real-provider validation. The
+native keyboard/Copy/focus/role checks cover additional controls programmatically.
+
+
+### Current closing-check prerequisite
+
+The closing sequence passed Swift327 core +197 app cases with no failures (one
+inherited privileged-owner fixture skip and one explicit manual-observation host
+skip), rebuilt/signed the current app, then failed the two native packaged-window
+cases in both `npm test` and `companion:package-test` while VoiceOver was off.
+The other1,152 Node tests and30 package tests passed. The probe reports
+`AXManualAccessibility=-25205`, `AXEnhancedUserInterface=-25208`, and an empty
+window tree on this macOS. A real AX observer and three supported notification
+registrations returned success but did not expose SwiftUI's window tree; that
+experimental scaffolding was removed. Repeated flag-setting did not help either.
+The earlier32/32 package pass occurred with VoiceOver active.
+
+Use an unlocked session with VoiceOver enabled for the final native AX checks on
+this Mac. This is a test-observation prerequisite, not a production requirement
+for ordinary app use. Programmatic VoiceOver startup was attempted but did not
+enable the service; the user was asked to enable it again. No further listening
+report is needed. Re-run the required sequence, record its configured environment
+and results, then complete the one independent final review gate. Until then,
+this record does not claim verified delivery or an independent review pass.
+
+Current product source is commit `e0e2813` with `companion/Sources` tree
+`bce2340c1e6666bd2f2ab93c682f7f8ad014e54f`. Current local executable SHA-256:
+`070ed823462d2fc85de9331b9d4d6285e18a82db45a4ebb9345397bdf4188283`.
+Only test-observation and validation notes changed after that rebuild.

@@ -1,7 +1,6 @@
 import XCTest
 import AppKit
 import SwiftUI
-import Observation
 @testable import CompanionCore
 @testable import CodexProjectRouter
 
@@ -76,11 +75,8 @@ import Observation
         XCTAssertTrue(NSWorkspace.shared.isVoiceOverEnabled)
         backend.ready = true
         await router.selectConfiguration(backend.config); await navigation.refreshEntry()
-        let quitNavigation = QuitGuidanceNavigation(), feedback = VoiceOverFeedbackState()
-        let host = NativeProjectHost(VStack {
-            ControlsView(controller: router, navigation: quitNavigation, accountSetup: setup, setupNavigation: navigation)
-            SetupFeedbackText(message: feedback.message, identifier: "voiceover-result", revision: feedback.revision, emphasized: false).padding(8)
-        })
+        let quitNavigation = QuitGuidanceNavigation()
+        let host = NativeProjectHost(ControlsView(controller: router, navigation: quitNavigation, accountSetup: setup, setupNavigation: navigation))
         host.window.title = "Synthetic Project Router VoiceOver review"
         let policy = NSApp.activationPolicy(), previous = NSWorkspace.shared.frontmostApplication
         defer {
@@ -101,11 +97,22 @@ import Observation
         while Date() < deadline {
             let command = try String(contentsOf: file, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
             if seen.insert(command).inserted {
-                if command == "result" {
+                if command == "navigation" {
+                    NSApp.activate(ignoringOtherApps: true); host.window.makeKeyAndOrderFront(nil); await host.settle()
+                    try host.press("companion-projects"); await host.settle()
+                    try host.focus("project-search")
+                } else if command == "result" {
                     NSApp.activate(ignoringOtherApps: true); host.window.makeKeyAndOrderFront(nil); await host.settle()
                     XCTAssertTrue(NSApp.isActive); XCTAssertTrue(host.window.isKeyWindow)
-                    feedback.message = "No saved keys matched this synthetic lookup. Choose another search."
-                    feedback.revision += 1; await host.settle()
+                    await navigation.beginAccountSetup(.add)
+                    let flow = try XCTUnwrap(navigation.flow)
+                    guard case .accountDetails(let id) = flow.step,
+                          let index = flow.form.accounts.firstIndex(where: { $0.id == id }) else { throw CompanionError.privateState }
+                    flow.form.accounts[index].displayName = "VoiceOver sample"
+                    flow.form.accounts[index].upstreamBaseUrl = "https://synthetic.invalid/v1"
+                    try flow.next(); await host.settle()
+                    try host.press("keychain-lookup"); await host.settle()
+                    XCTAssertTrue(host.text.contains("No saved keys found here."))
                     print("voiceover-fixture-result-presented"); fflush(stdout)
                 } else if command == "recovery" {
                     NSApp.activate(ignoringOtherApps: true); host.window.makeKeyAndOrderFront(nil); await host.settle()
@@ -259,9 +266,4 @@ private final class RedesignSecurity: KeychainSecurity {
         XCTFail("Appearance/navigation fixture must never create a key")
         throw CompanionError.commandFailed
     }
-}
-
-@MainActor @Observable private final class VoiceOverFeedbackState {
-    var message = "Synthetic saved-key lookup ready."
-    var revision = 0
 }

@@ -5,11 +5,18 @@ func fail(_ marker: String) -> Never { fputs(marker + "\n", stderr); exit(1) }
 guard CommandLine.arguments.count == 3, let pid = Int32(CommandLine.arguments[1]), pid > 0,
       AXIsProcessTrusted() else { fail("setup-window-invalid-client") }
 let app = AXUIElementCreateApplication(pid)
-_ = AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
-_ = AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+var accessibilityEnableStatus: [Int32] = []
+var lastReadStatus: Int32 = 0
+func enableAccessibility() {
+    accessibilityEnableStatus = ["AXManualAccessibility", "AXEnhancedUserInterface"].map {
+        AXUIElementSetAttributeValue(app, $0 as CFString, kCFBooleanTrue).rawValue
+    }
+}
+enableAccessibility()
 func value(_ node: AXUIElement, _ attribute: String) -> CFTypeRef? {
     var output: CFTypeRef?
-    guard AXUIElementCopyAttributeValue(node, attribute as CFString, &output) == .success else { return nil }
+    let status = AXUIElementCopyAttributeValue(node, attribute as CFString, &output)
+    guard status == .success else { lastReadStatus = status.rawValue; return nil }
     return output
 }
 func nodes() -> [AXUIElement] {
@@ -43,6 +50,7 @@ func waitFor(_ marker: String, _ lookup: () -> AXUIElement?) -> AXUIElement {
     } while Date() < deadline
     let locked = (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool == true
     fputs("setup-native-session-locked-\(locked)\n", stderr)
+    fputs("setup-native-AX-enable-\(accessibilityEnableStatus)-read-\(lastReadStatus)-voiceover-\(NSWorkspace.shared.isVoiceOverEnabled)\n", stderr)
     for node in nodes().prefix(80) {
         let fields = [kAXRoleAttribute, kAXIdentifierAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute].compactMap { key -> String? in
             guard let text = value(node, key) as? String, !text.isEmpty else { return nil }

@@ -20,7 +20,7 @@
 
 **Created:** 2026-12-06
 
-**Updated:** 2026-12-06
+**Updated:** 2026-12-08
 
 **Execution tier:** full
 
@@ -341,7 +341,7 @@ identifiers, with an exact tracked-process client and bounded waits.
 
 - [x] **Step 1 — Inventory every surface.** Record welcome/checking/missing/resume, all four guide intents and their relevant steps, saved/paste searches and failures, destination/Open panels and instructions, Overview's operational states, Projects/editor states, Setup/Advanced, restore/manual recovery, activation/discard/close/blocked-Quit alerts and menu-bar/window return. For each identify the responsible production view, fixture, inspected image/native action and unobserved limitation. No row is “satisfactory” merely because it exists or no issue was reported.
 - [x] **Step 2 — Add integrated native assertions.** In `CompanionRedesignTests` add `testCompleteSurfaceMatrixAtSupportedSizesAndAppearances`, `testNativeCopyFocusAndAnnouncementsDoNotTriggerActions`, and `testRequiredRecoveryRemainsReachableUnderLongFeedback`. Use minimum content/window dimensions implemented in Task 1 and a larger 1000×850 window; retain the 200-project/Unicode fixtures. Render light/dark/increased contrast over sparse, dense and error forms; exercise keyboard navigation, choices, search, editor, disclosures and Return/Escape. Resolve actual custom foreground/background/focus colours in the tested appearances and assert the spec's 4.5:1/3:1 contrast thresholds. Do not write snapshots or clipboard content from real state.
-- [ ] **Step 3 — Verify native coverage.** Run `swift test --package-path companion --filter CompanionRedesignTests` and `swift test --package-path companion --filter GuidedSetupIntegrationTests` serially. New behavior checks must fail before fixing any uncovered defect, then pass after a scoped fix; do not break working code to manufacture RED. Inspect the generated native images directly, and perform an owned-app keyboard and VoiceOver smoke check covering reading order, names, result announcements and recovery focus. Record observed native use separately from hosted accessibility assertions. Missing session/access is a blocker to the affected acceptance, not a passing substitute.
+- [x] **Step 3 — Verify native coverage.** Run `swift test --package-path companion --filter CompanionRedesignTests` and `swift test --package-path companion --filter GuidedSetupIntegrationTests` serially. New behavior checks must fail before fixing any uncovered defect, then pass after a scoped fix; do not break working code to manufacture RED. Inspect the generated native images directly, and perform an owned-app keyboard and VoiceOver smoke check covering reading order, names, result announcements and recovery focus. Record observed native use separately from hosted accessibility assertions. Missing session/access is a blocker to the affected acceptance, not a passing substitute.
 - [x] **Step 4 — Update the packaged probes and checks.** Replace old English-label expectations in `setup-window-probe.swift` with stable semantic anchors plus meaningful displayed-state assertions. Extend existing clean/ready source-denied fixtures with remembered-missing entry, no file recreation and return-use checks. Keep source equality, signing/relocation, real-home denial, exact instance-lock/PID, provider-byte preservation, native Keychain creation/reader and owned-process/port cleanup assertions. Reuse the current lifecycle harness and private canonical Caches preparation, never a production reset switch.
 - [ ] **Step 5 — Build and verify the package.** Run `npm run companion:build`, then `npm run companion:package-test`. Expect a fresh signed local bundle and all required package cases passing with zero required skips. Inspect isolated welcome/ready/missing native content for the exact child; do not infer GUI control action from a window-presence probe or claim packaged consent identity from a different native executable. Record the actual source/build identity, environment, diagnostics, failures and cleanup results.
 - [x] **Step 6 — Commit evidence-bearing checks.** Review the new/modified test code for real-state access and fixture ownership, then commit `test: verify redesigned companion native and packaged flows`. Include the validation matrix's observations so far, with genuinely pending items marked pending. Preserve any failure requiring broader scope for user resolution rather than silently altering functional policy.
@@ -439,3 +439,21 @@ final review remain pending. See the [current validation record](../../validatio
 for commands, counts, artifact identity, surface inventory and exact limitations.
 Keep the existing approval/branch context; unlocking is an environmental
 prerequisite, not another specification/plan approval.
+
+
+## Unlocked execution checkpoint — 2026-12-08
+
+The locked-session skips were resolved. Native setup actions18/18, editor17/17,
+Quit guidance13/13 and redesign8/8 passed without those skips. Human VoiceOver
+observations confirmed search-field label/role/context, the actual saved-key empty
+result, and recovery guidance. A genuine recovery-focus issue was repaired with
+the existing native selectable feedback component, retaining controller authority.
+
+The latest full Swift run has327 core +197 app cases, zero failures, one inherited
+privilege skip and one deliberate manual-observation fixture skip. The app was
+rebuilt and ad-hoc signing verified. Packaged AX checks passed32/32 with VoiceOver
+active, but the closing Node/package runs failed the two native-window probes
+with it off: this macOS does not support the probe's manual/enhanced AX flags.
+The final configured sequence and independent specification/quality review remain
+pending. Preserve approvals, branch, scratch evidence and exact source/build
+identity in the validation record; no new scope approval is required.
