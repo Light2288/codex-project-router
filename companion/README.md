@@ -99,6 +99,11 @@ separate retained destination for proven projectless requests and recovery.
 
 Startup shows **Checking saved setup…** until inspection completes. **Create a
 new setup** is the ordinary first-use action; it allocates a private destination.
+Welcome explains that setup saves choices without starting the router or changing
+Codex's connection. Its **Save location** section keeps the optional storage
+choice available: use the default private folder, or another private folder for
+separate setups or local configuration organisation. The file stores connections,
+key references and project assignments; key values stay in macOS Keychain.
 **Choose a different save location…** opens the native Save panel for an absent
 JSON file outside Git and app bundles. **Open an existing setup…** opens a saved
 file. Ready settings enter Overview; incomplete and legacy settings open their
@@ -111,8 +116,9 @@ The guide asks for the original Codex key, connection name and HTTPS API address
 connection API key, explicit default and review. The original key verifies the
 requests Codex already sends; the connection key is used for outgoing project
 requests. Confirming one never chooses the other. They may intentionally be the
-same. This requires an existing compatible custom API provider; ChatGPT
-subscription sign-in alone cannot supply this connection. Setup does not change
+same. This requires an existing compatible custom API provider. ChatGPT
+subscription sign-in cannot be selected as a connection or mixed with API-key
+connections across projects. Setup does not change
 Codex authentication or create an account with a provider.
 
 **Use a saved key** shows **Find saved keys**, scoped to one supported default user
@@ -429,7 +435,11 @@ the same Seatbelt policy. Exactly three package cases remain; native Keychain,
 branding, strict signature and source/resource confinement checks are retained.
 
 The controls window opens at launch, showing the navy app icon in the Dock and
-making the companion available through **⌘Tab**. Minimizing the window or hiding
+making the companion available through **⌘Tab**. It starts with an 800×820-point
+content area and a 760×680-point window minimum where the display accommodates
+them. Navigation keeps the user's window size; manual resizing remains available.
+Sparse browse content starts near the top, and long lists or smaller windows
+scroll without hiding required actions permanently. Minimizing the window or hiding
 the app keeps that presence. An allowed close returns the running app to the
 menu bar; **Open Project Router…** restores the same window and Dock presence. A close
 refused during account setup keeps both available. The menu-bar item stays
@@ -438,8 +448,10 @@ Dock **Quit** enters the same guarded termination flow as other Quit requests;
 closing controls leaves the controller and owned listener running.
 First launch discovers only an existing normal private router configuration, or
 allows selecting an existing file through a native panel. Configuration and Node
-selection, launch and refresh never start or activate the router. Browsing remains
-available without a configuration if the normal Codex catalog is readable. Select
+selection, launch and refresh never start or activate the router. Welcome offers
+creation, opening a saved setup and the optional save location; **Browse projects**
+remains on the unfinished-setup resume screen, and ready setups use **Projects**.
+Browsing an unfinished setup remains read-only. Select
 an installed Node 24 executable if automatic discovery fails; the GUI does not
 inherit an nvm shell setup. The runtime is selected, not installed; explicit account
 setup can create

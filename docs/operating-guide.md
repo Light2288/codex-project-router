@@ -39,6 +39,10 @@ reply checks and safe stopping). Open the window through **Open Project Routerâ€
 in the menu bar. Closing or minimizing it leaves the app and owned router running;
 use Quit for a guarded exit.
 
+Changing screens retains the main window's size, including a size you choose
+manually. Sparse browse content starts near the top. Long content remains
+scrollable at smaller sizes; native sheets and file panels keep their own sizing.
+
 Startup shows **Checking saved setupâ€¦** before choosing first-use, unfinished or
 ready presentation. **Saved setup not found** means the remembered file is missing:
 check the shown location, choose its current file or use Check again. This does
@@ -61,7 +65,9 @@ restart and reply checks remain visible outside optional Advanced content.
 ## Account and default setup
 
 Setup supports an existing custom HTTP Responses API provider and a supported
-saved original key. ChatGPT subscription sign-in alone is not this provider setup.
+saved original key. Only API connections can be routed: ChatGPT subscription
+sign-in cannot be selected as a connection or mixed with API-key connections
+across projects.
 Keep the compatible direct provider and its authentication helper. You can finish
 connection setup while Codex continues to use that direct connection; the guide does
 not execute the helper, test a destination, or change desktop authentication.
@@ -73,6 +79,10 @@ not execute the helper, test a destination, or change desktop authentication.
    settings go directly to Overview; legacy/incomplete files get only
    the relevant import/completion steps. Missing or unsafe selected files and
    recovery obligations get attention guidance, rather than a silent reset.
+   Welcome's **Save location** section explains what the configuration stores:
+   named connections, key references and project assignments. Key values stay in
+   macOS Keychain. Most people can use the private default location; choose another
+   private folder for separate setups or local configuration organisation.
 2. At **The key Codex already uses**, choose **Find the saved key Codex uses** and
    deliberately **Use this key for Codex's connection**, or find and confirm the
    correct saved item manually. This key verifies the requests Codex already
