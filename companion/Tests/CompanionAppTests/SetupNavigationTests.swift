@@ -22,6 +22,51 @@ import Security
         navigation = nil; setup = nil; router = nil; store = nil; backend = nil
         try FileManager.default.removeItem(at: root)
     }
+    func testWelcomeExplainsAPIOnlySupportAndStorageWithoutBrowse() async throws {
+        await navigation.refreshEntry()
+        let host = NativeProjectHost(ControlsView(controller: router, navigation: QuitGuidanceNavigation(), accountSetup: setup, setupNavigation: navigation))
+        defer { host.close() }
+        await host.settle()
+        XCTAssertEqual(navigation.presentation, .welcome)
+        XCTAssertNil(host.find("entry-browse"))
+        XCTAssertNotNil(host.find("entry-create"))
+        for message in [
+            "Codex must already work with a supported API service, using its API address and an API key. This app can choose between API connections, such as a personal API connection and a work API connection. It cannot use ChatGPT subscription sign-in as a connection or mix it with API connections across projects.",
+            "Creating and saving a setup does not start the router or change Codex's connection. You choose when to do that later.",
+            "Your Project Router configuration will be saved in a private folder on this Mac. Most people can use this location. Choose another private folder if you keep separate router setups or organise configuration files elsewhere.",
+            "The configuration stores your named connections, references to their keys, and project assignments. API keys themselves stay in macOS Keychain.",
+            "Open an existing setup…", "Choose a different save location…"
+        ] { XCTAssertTrue(host.text.contains(message), "Missing welcome explanation: \(message)") }
+        XCTAssertEqual(native.defaultReads, 0)
+        XCTAssertEqual(native.creates, 0)
+        XCTAssertEqual(backend.starts, 0)
+        XCTAssertEqual(backend.controls, 0)
+        XCTAssertEqual(backend.commits, 0)
+        XCTAssertNil(navigation.destination)
+    }
+    func testResumeRetainsReadOnlyBrowseAndReturnsWithoutMutation() async throws {
+        await navigation.beginNewSetup()
+        await navigation.saveAndFinishLater()
+        let draft = try XCTUnwrap(store.loadDraft())
+        let draftID = draft.id
+        let destination = URL(fileURLWithPath: try XCTUnwrap(draft.destination))
+        let host = NativeProjectHost(ControlsView(controller: router, navigation: QuitGuidanceNavigation(), accountSetup: setup, setupNavigation: navigation))
+        defer { host.close() }
+        await host.settle()
+        XCTAssertEqual(navigation.presentation, .resume)
+        XCTAssertNotNil(host.find("entry-browse"))
+        try host.press("entry-browse"); await host.settle()
+        XCTAssertEqual(navigation.presentation, .projects)
+        XCTAssertTrue(host.text.contains("browsing only until setup is ready"))
+        try host.press(title: "Back", in: host.window); await host.settle()
+        XCTAssertEqual(navigation.presentation, .resume)
+        XCTAssertEqual(try store.loadDraft()?.id, draftID)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
+        XCTAssertEqual(native.creates, 0)
+        XCTAssertEqual(backend.starts, 0)
+        XCTAssertEqual(backend.controls, 0)
+        XCTAssertEqual(backend.commits, 0)
+    }
     func testInitialInspectionNeverShowsWelcomeBeforeEvidence() async throws {
         XCTAssertEqual(String(describing: navigation.presentation), "checking")
         backend.ready = true

@@ -49,9 +49,13 @@ import CompanionCore
                         .accessibilityIdentifier("entry-welcome")
                     Text("For example, use a work connection for work projects and a personal connection for others. A connection is a service's API address and key, saved with a name you recognise.")
                         .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                    CompanionNotice(title: "Before you begin", detail: "Codex must already work with a compatible custom API provider. A ChatGPT subscription sign-in alone cannot be used here. Setup saves your choices; you decide when to start routing.")
-                    Button("Create a new setup") { Task { await navigation.beginNewSetup() } }.accessibilityIdentifier("entry-create")
-                        .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                    CompanionNotice(title: "Before you begin", detail: "Codex must already work with a supported API service, using its API address and an API key. This app can choose between API connections, such as a personal API connection and a work API connection. It cannot use ChatGPT subscription sign-in as a connection or mix it with API connections across projects.")
+                    VStack(alignment: .leading, spacing: 8) {
+                        Button("Create a new setup") { Task { await navigation.beginNewSetup() } }.accessibilityIdentifier("entry-create")
+                            .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                        Text("Creating and saving a setup does not start the router or change Codex's connection. You choose when to do that later.")
+                            .foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    }
                     VStack(alignment: .leading, spacing: 7) {
                         Text("Already have a saved setup?").font(.headline).textSelection(.enabled)
                         Text("Open its file to keep your existing connections and project assignments.").foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
@@ -60,10 +64,10 @@ import CompanionCore
                     Divider()
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Save location").font(.headline).textSelection(.enabled)
-                        Text("A private folder on this Mac is chosen for you. Choose another location only if you need to store the setup elsewhere.").foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
+                        Text("Your Project Router configuration will be saved in a private folder on this Mac. Most people can use this location. Choose another private folder if you keep separate router setups or organise configuration files elsewhere.").foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
+                        Text("The configuration stores your named connections, references to their keys, and project assignments. API keys themselves stay in macOS Keychain.").foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
                         Button("Choose a different save location…", action: chooseDestination).disabled(!router.canSelectConfiguration)
                     }
-                    Button("Browse projects") { navigation.browseProjects() }.accessibilityIdentifier("entry-browse")
                 }
                 if let error = navigation.error { CompanionNotice(title: "Setup needs attention", detail: error, kind: .error) }
                 if let error = router.error {

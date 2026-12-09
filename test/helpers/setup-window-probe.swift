@@ -64,7 +64,7 @@ switch CommandLine.arguments[2] {
 case "welcome":
     _ = waitFor("setup-welcome-missing") { identified("entry-welcome") }
     _ = waitFor("setup-create-missing") { identified("entry-create") }
-    _ = waitFor("setup-browse-missing") { identified("entry-browse") }
+    guard identified("entry-browse") == nil else { fail("setup-welcome-unexpected-browse") }
     _ = waitFor("setup-welcome-purpose-missing") { named("Choose a different API connection for each Codex project.") }
     print("setup-native-clean-welcome-pass")
 case "ready":
