@@ -51,10 +51,14 @@ import CompanionCore
                 case .checking, .welcome, .resume, .missingSetup: entryPanel(setupNavigation)
                 case .projects:
                     VStack(alignment: .leading) {
-                        Button("Back") { setupNavigation.showCurrentSetup() }
+                        Button("Back") { setupNavigation.showCurrentSetup() }.accessibilityIdentifier("browse-back")
                         Text("Projects — browsing only until setup is ready").font(.headline).textSelection(.enabled)
-                        ProjectListView(controller: controller, state: $projectListState, editingProjectID: nil, canOpenEditor: false) { _ in }
-                    }.padding(20).frame(minWidth: 600, minHeight: 560)
+                        ScrollView {
+                            ProjectListView(controller: controller, state: $projectListState, editingProjectID: nil, canOpenEditor: false) { _ in }
+                        }
+                    }.padding(20)
+                        .frame(minWidth: 600, maxWidth: .infinity, minHeight: 560, maxHeight: .infinity, alignment: .topLeading)
+                        .accessibilityIdentifier("browse-content")
                 case .everyday, .needsAttention: everyday
                 }
             } else { everyday }
