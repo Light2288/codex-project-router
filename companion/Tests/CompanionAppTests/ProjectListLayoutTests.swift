@@ -249,6 +249,14 @@ extension AssignmentDisplayBackend: ProjectListBackend {
         window.contentView = host
         window.makeKeyAndOrderFront(nil)
     }
+    /// Observe the real delegate-owned window without replacing its hosting or sizing policy.
+    init(window: NSWindow) throws {
+        let app = AXUIElementCreateApplication(getpid())
+        _ = AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        _ = AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+        self.window = window
+        host = try XCTUnwrap(window.contentView)
+    }
     func close() { window.orderOut(nil); window.close() }
     func settle() async {
         for _ in 0..<12 {
