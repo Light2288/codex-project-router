@@ -16,10 +16,11 @@
 
 **Updated:** 2026-12-10
 
-## Approval and current evidence
+## Historical specification-stage evidence
 
-Stage 1 and the specification are separately approved. A separate implementation
-plan may now be written and presented; product changes require its approval.
+At specification drafting, Stage 1 and the specification were separately
+approved; product changes still required the separate implementation-plan
+approval. That approval is now recorded above.
 
 Exact-slug lookup returned `MISSING` for both specification and plan before this
 document. This is the canonical new specification; no plan existed when it was created.
@@ -125,8 +126,8 @@ No worktree, VoiceOver, live-provider test, push or merge is authorized.
 
 ## Notes
 
-There is no unresolved material product decision before drafting: the recommended
+At specification drafting, there was no unresolved material product decision: the recommended
 actual dynamic path is the same approach proposed at the confirmed Stage 1 gate.
-This document does not by itself approve implementation. Current source and the
-running review copy remain unchanged while the separate implementation plan
-awaits approval.
+The specification alone did not authorize implementation. Source and the
+running review copy stayed unchanged until the separate plan approval recorded
+above. Subsequent implementation evidence is in the linked plan and validation.

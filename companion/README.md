@@ -101,8 +101,10 @@ Startup shows **Checking saved setup…** until inspection completes. **Create a
 new setup** is the ordinary first-use action; it allocates a private destination.
 Welcome explains that setup saves choices without starting the router or changing
 Codex's connection. Its **Save location** section keeps the optional storage
-choice available: use the default private folder, or another private folder for
-separate setups or local configuration organisation. The file stores connections,
+choice available: it shows the actual parent folder for new setups, derived from
+the current workspace, with each setup saved in its own folder inside it. Use
+that default or another private folder for separate setups or local configuration
+organisation. The file stores connections,
 key references and project assignments; key values stay in macOS Keychain.
 **Choose a different save location…** opens the native Save panel for an absent
 JSON file outside Git and app bundles. **Open an existing setup…** opens a saved
