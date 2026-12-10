@@ -33,7 +33,7 @@ import Security
         for message in [
             "Codex must already work with a supported API service, using its API address and an API key. This app can choose between API connections, such as a personal API connection and a work API connection. It cannot use ChatGPT subscription sign-in as a connection or mix it with API connections across projects.",
             "Creating and saving a setup does not start the router or change Codex's connection. You choose when to do that later.",
-            "Your Project Router configuration will be saved in a private folder on this Mac. Most people can use this location. Choose another private folder if you keep separate router setups or organise configuration files elsewhere.",
+            "Your Project Router configuration will be saved in its own folder inside:",
             "The configuration stores your named connections, references to their keys, and project assignments. API keys themselves stay in macOS Keychain.",
             "Open an existing setup…", "Choose a different save location…"
         ] { XCTAssertTrue(host.text.contains(message), "Missing welcome explanation: \(message)") }
@@ -43,6 +43,53 @@ import Security
         XCTAssertEqual(backend.controls, 0)
         XCTAssertEqual(backend.commits, 0)
         XCTAssertNil(navigation.destination)
+    }
+    func testWelcomeShowsWorkspaceSaveParentWithoutAllocatingDestination() async throws {
+        func scrollView(in view: NSView) -> NSScrollView? {
+            if let scroll = view as? NSScrollView { return scroll }
+            return view.subviews.lazy.compactMap { scrollView(in: $0) }.first
+        }
+        let names = ["another-user", "A different home with spaces 開発 " + String(repeating: "long-location-", count: 8)]
+        for (index, name) in names.enumerated() {
+            let fixtureRoot = root.appendingPathComponent(name)
+            try FileManager.default.createDirectory(at: fixtureRoot, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            let fixtureBackend = NavigationBackend(root: fixtureRoot), fixtureSecurity = NavigationSecurity()
+            let fixtureRouter = RouterController(backend: fixtureBackend, store: PrivateStore(directory: fixtureRoot.appendingPathComponent("companion")), browseHome: fixtureRoot)
+            let fixtureSetup = AccountSetupController(router: fixtureRouter, backend: fixtureBackend, keychain: KeychainStore(security: fixtureSecurity, companionPath: "/Synthetic.app/Companion"), browseHome: fixtureRoot)
+            let fixtureNavigation = SetupNavigation(router: fixtureRouter, setup: fixtureSetup, workspace: SetupWorkspaceStore(root: fixtureRoot))
+            await fixtureNavigation.refreshEntry()
+            let host = NativeProjectHost(ControlsView(controller: fixtureRouter, navigation: QuitGuidanceNavigation(), accountSetup: fixtureSetup, setupNavigation: fixtureNavigation))
+            defer { host.close() }
+            await host.settle()
+            let expectedParent = fixtureRoot.path + "/setups"
+            XCTAssertTrue(host.text.contains(expectedParent), "Welcome must display the injected workspace's default parent")
+            XCTAssertFalse(FileManager.default.fileExists(atPath: expectedParent))
+            XCTAssertNil(fixtureNavigation.destination)
+            XCTAssertEqual(fixtureBackend.commits, 0); XCTAssertEqual(fixtureBackend.starts, 0); XCTAssertEqual(fixtureBackend.controls, 0)
+            XCTAssertEqual(fixtureSecurity.defaultReads, 0); XCTAssertEqual(fixtureSecurity.creates, 0)
+            guard host.text.contains(expectedParent) else { continue }
+            let content = try XCTUnwrap(host.window.contentView)
+            let scroll = try XCTUnwrap(scrollView(in: content)), document = try XCTUnwrap(scroll.documentView)
+            for appearance in [NSAppearance.Name.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua] {
+                host.window.appearance = try XCTUnwrap(NSAppearance(named: appearance))
+                for size in [NSSize(width: 600, height: 560), NSSize(width: 800, height: 820)] {
+                    host.window.setContentSize(size); await host.settle()
+                    let clip = scroll.contentView
+                    clip.scroll(to: NSPoint(x: 0, y: document.isFlipped ? max(0, document.bounds.maxY - clip.bounds.height) : document.bounds.minY))
+                    scroll.reflectScrolledClipView(clip); await host.settle()
+                    let path = try XCTUnwrap(host.elements().first { $0.accessibilityValue() as? String == expectedParent || $0.accessibilityLabel() == expectedParent })
+                    let viewport = host.window.convertToScreen(clip.convert(clip.bounds, to: nil)), frame = path.accessibilityFrame()
+                    XCTAssertGreaterThan(frame.width, 0)
+                    XCTAssertGreaterThanOrEqual(frame.minX, viewport.minX - 1)
+                    XCTAssertLessThanOrEqual(frame.maxX, viewport.maxX + 1)
+                    XCTAssertTrue(viewport.contains(frame), "The complete path must be reachable in the existing scroll view")
+                    if index == 1 { XCTAssertGreaterThan(frame.height, 24, "The long path must wrap") }
+                    try host.snapshot("default-save-folder-\(index)-\(appearance.rawValue)-\(Int(size.width))", width: size.width, height: size.height)
+                }
+            }
+            XCTAssertFalse(FileManager.default.fileExists(atPath: expectedParent))
+            XCTAssertTrue(host.text.contains("Choose a different save location…"))
+        }
     }
     func testResumeRetainsReadOnlyBrowseAndReturnsWithoutMutation() async throws {
         await navigation.beginNewSetup()

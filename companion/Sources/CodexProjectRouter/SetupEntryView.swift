@@ -64,7 +64,10 @@ import CompanionCore
                     Divider()
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Save location").font(.headline).textSelection(.enabled)
-                        Text("Your Project Router configuration will be saved in a private folder on this Mac. Most people can use this location. Choose another private folder if you keep separate router setups or organise configuration files elsewhere.").foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
+                        Text("Your Project Router configuration will be saved in its own folder inside:").foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
+                        Text(router.setupWorkspaceRoot.appendingPathComponent("setups", isDirectory: true).path)
+                            .font(.callout.monospaced()).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        Text("Most people can use this location. Choose another private folder if you keep separate router setups or organise configuration files elsewhere.").foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
                         Text("The configuration stores your named connections, references to their keys, and project assignments. API keys themselves stay in macOS Keychain.").foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
                         Button("Choose a different save location…", action: chooseDestination).disabled(!router.canSelectConfiguration)
                     }

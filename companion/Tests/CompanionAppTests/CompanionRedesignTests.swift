@@ -134,6 +134,9 @@ import SwiftUI
         let reassurance = "Creating and saving a setup does not start the router or change Codex's connection. You choose when to do that later."
         try host.selectText(reassurance, range: NSRange(location: 0, length: reassurance.utf16.count))
         XCTAssertEqual(try host.copySelection(), reassurance)
+        let defaultParent = root.path + "/setups"
+        try host.selectText(defaultParent, range: NSRange(location: 0, length: defaultParent.utf16.count))
+        XCTAssertEqual(try host.copySelection(), defaultParent)
         XCTAssertTrue(host.window.makeFirstResponder(host.window.contentView))
         try host.pressAndReleaseKey("\t", keyCode: 48, in: host.window); await host.settle()
         XCTAssertNotNil(host.window.firstResponder)
