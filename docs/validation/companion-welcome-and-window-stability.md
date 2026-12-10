@@ -116,6 +116,24 @@ sidecar/search-list/default-handle and process/port cleanup assertions. Delibera
 unresponsive synthetic reader cases used their existing bounded owned-process
 cleanup; no unrelated process was signalled. No review result is claimed yet.
 
+### Specification-stage input repair
+
+The initial specification reviewer returned BLOCKED before quality review:
+append-only ledger checkpoints needed explicit historical labels, and the supplied
+tests checked draft/browse retention and close/reopen separately rather than in
+one combined sequence. No quality reviewer was dispatched for that input state.
+
+The ledger now distinguishes its initial/locked checkpoints from current results.
+The production-window close/reopen case was strengthened to pause a draft, resize,
+browse, go Back, close and reopen, then assert the same frame, resumed presentation,
+in-memory draft ID and persisted draft ID. The updated window suite passed4/4
+without skips against unchanged product code. This adds the missing combined
+coverage; it does not claim a newly reproduced runtime defect. The affected app
+suite was rerun before the same final review seat continued:
+`swift test --package-path companion --filter CompanionAppTests` exited0 with
+206/206 passing, zero skips, in150.109s. The signed
+product source/binary identity and Node/package results above remain unchanged.
+
 ## Visual/native observations
 
 Native images are under `companion/.build/project-list-qa/`. Four

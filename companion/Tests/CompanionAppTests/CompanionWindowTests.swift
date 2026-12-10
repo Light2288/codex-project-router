@@ -133,8 +133,16 @@ import AppKit
     }
     func testCloseReopenRetainsWindowFrameAndDoesNotStopOrConfirm() async throws {
         let host = try await openWindow()
+        await navigation.beginNewSetup()
+        await navigation.saveAndFinishLater(); await host.settle()
+        let draftID = try XCTUnwrap(navigation.draft).id
         host.window.setContentSize(NSSize(width: 900, height: 760)); await host.settle()
         let expected = host.window.frame, confirmation = router.desktopConfirmation
+        try host.press("entry-browse"); await host.settle()
+        assertFrame(expected, host, "resized draft browse")
+        try host.press(title: "Back", in: host.window); await host.settle()
+        XCTAssertEqual(navigation.presentation, .resume)
+        assertFrame(expected, host, "draft Back before close")
         host.window.performClose(nil); await host.settle()
         XCTAssertFalse(host.window.isVisible)
         XCTAssertFalse(delegate.applicationShouldTerminateAfterLastWindowClosed(NSApplication.shared))
@@ -143,6 +151,9 @@ import AppKit
         XCTAssertTrue(delegate.controlsWindow === host.window)
         XCTAssertTrue(host.window.isVisible)
         assertFrame(expected, host, "reopened")
+        XCTAssertEqual(navigation.presentation, .resume)
+        XCTAssertEqual(navigation.draft?.id, draftID)
+        XCTAssertEqual(try SetupWorkspaceStore(root: root).loadDraft()?.id, draftID)
         XCTAssertEqual(router.desktopConfirmation, confirmation)
         XCTAssertEqual(backend.stops, 0)
         XCTAssertFalse(router.quitRequested)
