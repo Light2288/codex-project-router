@@ -6,7 +6,7 @@
 
 **Slug:** companion-welcome-and-window-stability
 
-**Status:** Local implementation and integrated verification complete; final sequential review pending.
+**Status:** Local delivery verified; specification review passed and quality review completed with two deferred Minor test findings.
 
 **Spec:** [Approved specification](../superpowers/specs/2026-12-10-companion-welcome-and-window-stability.md)
 
@@ -78,8 +78,10 @@ redesign cases passed unlocked; project-layout6 and production-window4 passed.
 
 An additional unattended minimum-size case verifies that scrolling reaches the
 custom-location action and returns to the primary action with long feedback.
-It passed1/1. The actual Tab/Return case independently passed, including Return
-opening the welcome default action; no VoiceOver was enabled or requested.
+It passed1/1. The native key-input case independently passed, including Return
+opening the welcome default action. Its Tab assertion establishes only that a
+responder exists after the event, not that focus moved; this is a deferred Minor
+coverage finding below. No VoiceOver was enabled or requested.
 
 ## Verification record
 
@@ -114,7 +116,7 @@ foreign-owner fixture still requires unavailable privileges; production owner
 validation remains mandatory. Package checks passed their owned native Keychain,
 sidecar/search-list/default-handle and process/port cleanup assertions. Deliberately
 unresponsive synthetic reader cases used their existing bounded owned-process
-cleanup; no unrelated process was signalled. No review result is claimed yet.
+cleanup; no unrelated process was signalled. Review results are recorded below.
 
 ### Specification-stage input repair
 
@@ -148,9 +150,10 @@ and larger sizes fit the welcome sections; the smaller height scrolls to storage
 controls rather than truncating them. Browse starts near the top in both sparse
 states. The dense test scrolls the final row into the actual viewport, verifies
 editing remains disabled, and retains search after Back/re-entry/refresh. Native
-text selection/Copy, Tab and the welcome Return action passed in the unlocked
-host. Shared contrast and existing recovery/layout tests remain part of final
-native regression verification.
+text selection/Copy and the welcome Return action passed in the unlocked host.
+Tab input was dispatched but exact focus progression was not established by its
+assertion. Shared contrast and existing recovery/layout tests passed in the final
+native regression run; this does not certify the whole keyboard journey.
 
 Hosted view snapshots do not substitute for production-window frame measurements,
 the packaged smoke check or human comprehension. The user has not yet reviewed
@@ -169,7 +172,74 @@ the rebuilt result. All state/backend labels shown by these fixtures are synthet
 | AC-07 | Numeric top offset, dense final-row viewport containment, minimum welcome reachability; existing guide/recovery coverage retained |
 | AC-08 | Four-appearance visual inspection, native selection/keyboard observations; final app206 passed without skips; no listening claim |
 | AC-09 | Zero setup commit/key access/start/provider control/confirmation counters in relevant navigation fixtures; preserved ownership/Quit cases; final package isolation/cleanup passed |
-| AC-10 | Current docs, signed build and identity, verification and retained welcome result; final review/closeout pending |
+| AC-10 | Current docs, signed build and identity, verification, sequential review disposition and retained welcome result; local endpoint reached |
+
+## Sequential final review and disposition
+
+The sole final review seat used native execution's integrated specification →
+quality gate. The initial spec input returned BLOCKED for the ledger/combined-test
+issues described above; after those input repairs, a fresh specification PASS
+opened quality review on the same unchanged repaired package.
+
+- GATE_RUN_ID: `d0c41b9b-a2ad-44c6-a71d-403233088cee`
+- REVIEWED_STATE_ID: `99f4bf35327d5b6862ff141070ed6da39f6e16a9-cc87a9ab-3216-4c1f-ab3b-e7e010e7ec4a`
+- PACKAGE_SHA256: `6427822e01877e0b7ddb97b7c1f01446c163140f290ce58a67e7a43fc998319d`
+- Reviewed range: `b93e9346c4e6098e2d1794d7cdc65adc4f50d7c8` through
+  `99f4bf35327d5b6862ff141070ed6da39f6e16a9`, fourteen changed files.
+
+`review-spec` (`gpt-6-luna`, high) returned **SPEC REVIEW: PASS**: all ten
+acceptance criteria and all five Review Focus conditions addressed, no extra
+scope. Only afterward, `review-quality` (`gpt-6.1-sol`, high) returned
+**QUALITY REVIEW: FINDINGS — 2 Minor findings; no Important findings**. It found
+no supported production defect or Critical finding. Both verified and echoed the
+same three identities; the caller rechecked the unchanged package hash.
+
+The caller checked both findings against source and retained their Minor grading:
+
+1. **Deferred — test teardown timer:** `CompanionWindowTests.tearDown()` invalidates
+   polling before closing its delegate-owned window. Close schedules another
+   repeating timer; its weak callback becomes a no-op after delegate release.
+   Four cases can leave these unnecessary timers until the test process exits.
+   Follow-up should invalidate polling after closing the window. No product
+   lifecycle or user-owned process is affected by this test-only ordering.
+2. **Deferred — Tab coverage:** the new welcome keyboard case sets a first
+   responder, sends Tab and checks only non-nil first responder. That does not
+   prove traversal. Follow-up should assert an intended focus target and its
+   keyboard interaction. The Return→guide and text-selection observations remain
+   valid; comprehensive welcome Tab traversal is not claimed.
+
+Native execution policy defers Minor findings, so no runtime fix pass or new
+quality review was performed. The two earlier disabled-radio/stale-focus-sentence
+Minor findings remain separate and unchanged. Post-review edits only record
+disposition, evidence limits and lifecycle closeout; product/tests/build identity
+remain the reviewed state.
+
+Reviewers did not independently execute tests, inspect the GUI/contact sheets or
+judge human comprehension, live-provider success, routed replies, VoiceOver
+listening or untested platform/display configurations. The caller accepts that
+review boundary: reviewers assess code and supplied observed evidence; these
+broader outcomes remain unclaimed and the human walkthrough remains pending.
+
+### Implementation rulings
+
+- Layout work was prepared while an unlock was pending; the user unlocked before
+  any Task3 changes, so the original task order was resumed without a runtime
+  effect. The contemplated reordering's cost would have been repeated checks.
+- Hosting propagates a stable minimum instead of disabling all sizing: the latter
+  cleared the minimum. The risk was shared-window compatibility; production
+  geometry and lifecycle tests cover the selected correction.
+- The keyboard check uses native Tab/Return events instead of forcing AX focus on
+  a standard SwiftUI button. The remaining weak Tab assertion is now explicitly
+  deferred; Return behavior is observed rather than inferred.
+- Unattended scroll reachability is separate from physical keyboard acceptance.
+  The risk was overstating locked-session evidence; the final unlocked app run
+  executed all206 cases without skips.
+- Spec-stage ledger labeling/combined coverage was repaired within the same gate
+  before quality. This added verification/review overhead without a product
+  behavior change or another whole-branch quality seat.
+- Declined real-world/independent-runtime judgments remain outside the evidence
+  claims; the cost is that recorded synthetic/native checks cannot establish
+  those broader outcomes or replace the user's next visual review.
 
 ## Isolation, lifecycle and limits
 
