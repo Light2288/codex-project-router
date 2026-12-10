@@ -6,6 +6,8 @@
 
 **Status:** APPROVED
 
+**Implementation:** Completed locally on 2026-12-10. [Validation and review disposition](../../validation/companion-default-save-folder.md). Human welcome review remains pending; no push or merge.
+
 **Approval:** The user replied “i approve this spec” on 2026-12-10 after its separate Stage 2 presentation. The separate plan was subsequently approved by “approved” on 2026-12-10; native execution and the user's current-branch directive are retained.
 
 **Git directive:** In the same message, the user explicitly requested “continue working on the current branch”. Retain `refactor/companion-welcome-and-window-stability` for this follow-up; this later instruction overrides the default new-branch setup without waiving the plan-approval gate.

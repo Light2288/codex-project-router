@@ -6,7 +6,7 @@
 
 **Slug:** companion-default-save-folder
 
-**Status:** Integrated verification passed; final review pending.
+**Status:** Local delivery verified; specification and quality reviews passed with no new findings.
 
 **Spec:** [Approved specification](../superpowers/specs/2026-12-10-companion-default-save-folder.md)
 
@@ -99,8 +99,44 @@ skips. Hosted Copy/layout evidence remains distinct from human usability.
 
 ## Sequential review and disposition
 
-The approved integrated final specification → quality gate is pending. It will
-review this complete increment from633704a, preserving the preceding work.
+The sole integrated gate reviewed the complete seven-file contribution from
+`633704a5326d77a60d98ca534ef5a7de4c4e55e7` through
+`93fa6522c7892e822f98258621132313b0ed0829`, preserving the preceding increment.
+
+- GATE_RUN_ID: `1902cd70-6d5d-4829-9d24-07f92f3c7659`
+- REVIEWED_STATE_ID: `93fa6522c7892e822f98258621132313b0ed0829-5a59bdb8-0645-4bb4-aa24-1791aa036450`
+- PACKAGE_SHA256: `d74ee0524be5c4731ee9f66b69837c654b1c18c1b6840d479c1964227a1cb4cc`
+
+`review-spec` (gpt-6-luna, high) returned **SPEC REVIEW: PASS** for all five
+acceptance criteria and all five Review Focus conditions, with no extra scope.
+Only afterward, `review-quality` (gpt-6.1-sol, high) returned **QUALITY REVIEW:
+PASS**, **Findings: NONE**. Both recomputed and echoed the identical gate, state
+and package SHA; the caller rechecked the unchanged hash after each result.
+No generic final reviewer or second whole-branch seat ran. No fix pass or new
+Minor deferral was necessary. Post-review edits only record lifecycle/disposition;
+product/tests and signed build identity remain the reviewed state.
+
+### Caller rulings on declined judgments
+
+The reviewers’ declined judgments are accepted with these explicit limits:
+
+1. **Human comprehension, whole-app usability and later screens:** leave these for the user’s paced walkthrough; the change is ready for that review. Cost if wrong: wording or task-understanding problems may remain.
+
+2. **VoiceOver listening:** honour the explicit boundary and make no listening claim. Cost if wrong: listening/accessibility issues may remain undetected.
+
+3. **Live-provider access and routed replies:** retain synthetic-only verification and no routing activation. Cost if wrong: actual provider/routing success is unproven.
+
+4. **Independent reviewer runtime/GUI reproduction and screenshot inspection:** accept code review against supplied observed evidence; the caller executed checks and inspected native images. Cost if wrong: reviewers did not independently reproduce possible runtime/visual issues.
+
+5. **macOS14 and other untested environments:** retain existing support and APIs without claiming runtime certification beyond macOS27.2.1. Cost if wrong: environment-specific compatibility issues may remain.
+
+6. **Inherited privileged foreign-owner case:** accept its explicit privilege skip; unchanged production owner validation stays mandatory. Cost if wrong: that fixture’s runtime ownership-rejection result remains unproven.
+
+7. **Four earlier Minor findings:** preserve their existing deferred/out-of-scope disposition without expanding this presentation increment. Cost if wrong: their documented limitations remain.
+
+There were no implementation deviations or other conflict rulings. The four
+inherited Minor findings remain separately recorded; neither reviewer reported
+a new finding in this increment.
 
 ## Disposable review copy and limits
 
@@ -119,7 +155,9 @@ The parent was still absent afterward. The copied executable matches the deliver
 binary, and its strict signature verified. Checkout/real Codex and router paths
 (including resolved targets) and outbound network are denied by Seatbelt.
 Directory uid/device/inode ownership and the retained supervisor identity are
-recorded privately outside Git; after review, use guarded Quit, reap that child
+recorded privately outside Git. The exact copied bundle/PID identity was rechecked
+before activation in an unlocked session. It remains on welcome. After review,
+use guarded Quit, reap that child
 and recheck those identities before cleanup.
 A disposable HOME does not isolate macOS Keychain; welcome-only review provisions
 no Keychain and takes no key-selection, Save, Start or activation action.
@@ -129,3 +167,11 @@ usability success is claimed. The user must still inspect this welcome change;
 later screens remain unreviewed in this walkthrough. The four prior Minor findings
 (disabled radio draft selection, stale README focus sentence, test teardown timer,
 weak Tab traversal assertion) remain outside this increment and unchanged.
+
+
+## Local endpoint
+
+Both tasks are complete. The approved specification/plan and this evidence are
+committed locally on the existing branch. The copied app is intentionally retained
+for human review on welcome. No later increment, push or merge was started.
+Historical validation for the preceding increment was not rewritten.
