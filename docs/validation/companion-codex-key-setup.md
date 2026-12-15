@@ -4,11 +4,11 @@
 
 **Updated:** 2026-12-15
 
-**Current status:** Implementation and the complete automated sequence pass.
-The copied signed app has completed owned synthetic automatic/manual lookup and
-normal guarded Quit. Tab/Space control activation awaits the user's decision
-about temporary Keyboard navigation; the sequential final gate remains pending.
-Historical failed checkpoints are not final acceptance.
+**Current status:** Completed locally with the user's explicit Tab/Space
+verification deferral. The full automated sequence and sequential specification
+and quality reviews passed. The fresh signed synthetic app is open on unconfirmed
+Step 1 for human review. No push or merge occurred. Historical failed checkpoints
+remain qualified below; they are not the latest result.
 
 ## Scope and authorization
 
@@ -89,8 +89,9 @@ accepted Command-Shift-G and Return through actual folder/file navigation, and
 Return invoked the guide's native default action. Ordinary Tab did not reach
 controls with macOS Keyboard navigation Off (`AppleKeyboardUIMode=0`). A separate
 child with the process-only Cocoa argument did not establish Tab/Space control
-activation either. That check remains pending explicit permission to temporarily
-enable Keyboard navigation and restore Off. No global preference was changed. VoiceOver was not enabled
+activation either. The user explicitly said “defer those checks” on 2026-12-15. Tab/Space control
+activation therefore remains unverified by agreement. No global preference was
+changed; Keyboard navigation remains Off. VoiceOver was not enabled
 or requested; no listening result is inferred.
 
 A test-scaffolding crash before NSApplication initialization left one owned public
@@ -112,7 +113,7 @@ Run serially on final source/tests; record actual exits and decisive counts.
 | `npm run companion:package-test` | Exit 0; 31/31, no failures/cancellations/skips; 32.241s |
 | `node --check src/cli.js` | Exit 0; 0.030s |
 | `codesign --verify --deep --strict "dist/Codex Project Router.app"` | Exit 0; original and copied signed bundles |
-| `git diff --check` and changed-document local links | Exit 0; 53 existing local links resolved at the current checkpoint; repeat after closeout |
+| `git diff --check` and changed-document local links | Exit 0; local links resolved; repeated at documentation closeout |
 
 Built companion source tree: `3a10f90fafed0f8b32c74c2728d7074b28951e0b`.
 Node `src` tree: `59f898088b8982273dc2e7364fd3c861bcae4c9d`.
@@ -136,9 +137,21 @@ Verification child PID 4352 found the owned item automatically and manually,
 confirmed the incoming reference, and exercised actual native file navigation.
 Quit → Finish later returned exit 0/no signal and was reaped by its retained
 supervisor. Its provider stayed byte-identical and only an unfinished draft was
-saved; no runnable setup or Start/activation occurred. A separate keyboard-only
-child and the owned Keychain remain under their retained supervisors. The fresh
-human-review home is prepared, but its child/location preparation is pending.
+saved; no runnable setup or Start/activation occurred. The separate keyboard-only child PID 7586 also exited normally through
+Quit → Finish later (exit 0/no signal) and was reaped. Its process-only Cocoa
+argument did not establish the deferred checks. Finish later first left the resume
+view; a second ordinary Quit exited. This one-session observation is recorded
+without assigning a product cause; no recovery guard was bypassed. The owned Keychain remains with
+its retained helper. The fresh human-review child PID 27794 is open on unconfirmed Step 1. Through
+the ordinary native chooser, the operator preselected only the owned Keychain
+file. A final collapse/reopen check showed that the chosen location resets to the
+default when this alternative is reconstructed. The operator selected the owned
+file again and left the manual alternative **open** to preserve its safe scope.
+This is a verified minor presentation-state issue, discovered after the frozen
+review, and remains deferred. No search, suggestion, confirmation,
+final Save or Start occurred in that child. This is operator assistance, not a
+user-completed task. Its exact home/instance lock, unchanged provider, initial
+empty selection and copied executable hash were independently verified.
 
 Private manifests retain copied-bundle/hash, root/home file identities, explicit
 synthetic reference, dependent PIDs, supervisor/session ownership and native
@@ -158,13 +171,68 @@ real-provider routing remain outside this review checkpoint.
 
 ## Final review and endpoint
 
-Sequential integrated specification/quality gate: pending. It must use one
-immutable package, unique gate/state IDs and an out-of-band SHA-256; specification
-PASS precedes quality on those same bytes. The prior increments' reviews do not
-substitute for this gate.
+The sole integrated final gate passed both sequential stages on identical frozen
+package bytes. Review range: dependency `6a2f505` through product commit
+`ce0cadd8b1ba6109ceb84f5435d8b3ac5c59f939`, plus the explicitly identified
+tracked documentation updates recording the user-directed verification exception.
+
+- GATE_RUN_ID: `0d2977b5-1df9-478e-a872-adf56d6893f6`
+- REVIEWED_STATE_ID: `ce0cadd8b1ba6109ceb84f5435d8b3ac5c59f939-docs-8a1c3db03d1fa796-3e20c936-27f2-4ff9-b069-94f04553f729`
+- PACKAGE_SHA256: `623a7aebd949f99566e7ea213695203a6e2c9b51c1ed8afd20698fc9309da894`
+
+Specification review (`gpt-6-luna`) returned PASS before quality
+(`gpt-6.1-sol`), which returned PASS with no code findings. Both recomputed and
+echoed the package identities. No Critical/Important fix pass or repeated final
+review was needed. Their evidence assessment does not claim rerunning suites,
+user comprehension, real-provider success or the deferred keyboard checks.
+
+The parent dispositions of the quality review's declined judgments are:
+
+- Honor the explicit Tab/Space deferral; a possible keyboard-accessibility issue
+  remains undiscovered until those checks are performed.
+- Keep the reviewed code after the one-session extra-Quit observation: progress
+  was preserved and a second normal Quit exited; cause/repeatability and relation
+  to this contribution are unproven. Treat the extra action as a minor lifecycle
+  investigation. If broader than this observation, that issue remains open until
+  separately investigated.
+- Deliver the prepared screen for the next human review without counting native
+  operation as comprehension. Wording/navigation uncertainty remains until the
+  user reports their interpretation and experience.
+
+## Execution decisions and remaining limits
+
+These decisions preserve the approved scope; none starts another increment.
+They include the post-gate fixture-only presentation adjustment below.
+
+1. After Quit, check retained supervisor/PID evidence rather than retrieving the
+   app through CUA, which can relaunch it with the normal home. If this safeguard
+   is wrong, normal-home inspection or another launch could disturb the review.
+2. For native disclosure hit bounds, combine full window containment, vertical
+   scroll containment and direct visual inspection. Horizontal disclosure clipping
+   therefore relies partly on manual evidence.
+3. Replace the harness's unreliable synthetic focus transfer with direct native
+   app checks, then honor the user's explicit remaining Tab/Space deferral. A
+   keyboard-accessibility issue may remain undiscovered; no pass is inferred.
+4. In the stale chooser test, select the owned row, change role, then perform
+   actual native Open. Late acceptance is covered; browsing specifically after
+   unrelated guide navigation is not established.
+5. Reject lazy invalid Keychain handles with a native status check. If a supported
+   file is rejected by that native status, it becomes unavailable. Owned valid-key
+   integration and full suites passed with this check.
+6. Keep the retained manual alternative open with its owned location selected,
+   because collapsing it resets the location. This changes fixture presentation
+   and cannot establish independent discovery of the collapsed alternative; it
+   avoids a post-review product edit and an unintended default search.
+
+Private review package/reports, exact command logs, identity receipts, native
+cleanup evidence and all 32 layout captures are retained with the owned review
+fixture. Final closeout changes only lifecycle/validation documentation, preserving
+the reviewed product source tree and signed binary.
 
 Previously deferred minors remain: transient native radio draft changes while
 disabled (save guards intact), the unrelated stale README focus sentence, the
-test-teardown timer and the weak inherited Tab assertion. No later increment,
+test-teardown timer and the weak inherited Tab assertion. The one-session extra
+Quit investigation above and the verified manual-location reset on collapse are
+also deferred. No later increment,
 push or merge begins at completion. Stop with the verified first step available
 for the user's screen-by-screen review.

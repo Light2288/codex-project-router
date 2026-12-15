@@ -6,6 +6,11 @@
 
 **Status:** APPROVED
 
+**Implementation status:** Completed locally on 2026-12-15, with the explicitly
+user-deferred Tab/Space checks recorded below. The latest build, review identities,
+evidence and limits are in [validation](../../validation/companion-codex-key-setup.md).
+Earlier artifact-discovery and drafting checkpoints in this document are historical.
+
 **Approval state:** Scope/design confirmed by the user's “scope and design confirmed” on 2026-12-15, following the separate seven-improvement proposal and bounded design presentation. The user separately approved this specification with “approved” on 2026-12-15 after its Stage 2 presentation. Implementation planning is authorized; separate plan approval remains pending.
 
 **Provenance:** The collaborative visual review on 2026-12-15: eight observations about Step 1, three follow-up observations about lookup failures and Advanced search, the consolidated improvement list, the request to implement and subsequent scope/design confirmation. Repository `AGENTS.md`, the personal workflow instructions supplied in this chat, `docs/ux-principles.md`, `companion/README.md`, `docs/operating-guide.md`, and current implementation evidence below govern this increment.
@@ -14,7 +19,7 @@
 
 **Updated:** 2026-12-15
 
-## Approval, artifact identity and current evidence
+## Approval, artifact identity and definition-stage evidence (historical)
 
 Exact Slug lookup returned `MISSING` independently for the specification and
 plan, including the exact legacy paths. This new specification is canonical at
@@ -393,3 +398,14 @@ comes from `AccountSetupView.swift`, `SavedKeyPickerView.swift`,
 `KeychainStore.swift`, `src/account-setup.js` and `src/activation.js` at the
 inspected checkout. Implementation planning will resolve exact changes against
 the approved specification and then-current source; this document is not a plan.
+
+## User-directed verification exception — 2026-12-15
+
+After reviewing the completed implementation and automated evidence, the user
+explicitly said “defer those checks” in response to the choice about remaining
+Tab/Space control checks. Defer only those checks; they are not a passed result.
+AC-09 and the plan's keyboard-control checks retain this explicit limitation.
+Existing observed native panel/default-action keyboard, field focus, selection,
+Copy and geometry evidence remains valid. Keyboard navigation stays Off and
+VoiceOver is neither enabled nor requested. No product scope or implementation
+change is authorized by this verification exception.
