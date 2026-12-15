@@ -1,8 +1,21 @@
 import XCTest
+import Security
 import CompanionCore
 @testable import CodexProjectRouter
 
 @MainActor final class AccountSetupPresentationTests: XCTestCase {
+    func testKeySearchFeedbackDistinguishesMissingDefaultDeniedAndCancellation() {
+        let missing = SavedKeyPickerView.failureMessage(KeychainError.nativeStatus(errSecNoDefaultKeychain))
+        let denied = SavedKeyPickerView.failureMessage(KeychainError.nativeStatus(errSecAuthFailed))
+        let cancelled = SavedKeyPickerView.failureMessage(KeychainError.nativeStatus(errSecUserCanceled))
+        XCTAssertTrue(missing.contains("No default Keychain was found"))
+        XCTAssertFalse(missing.contains("-25307"))
+        XCTAssertTrue(denied.contains("could not access")); XCTAssertNotEqual(missing, denied)
+        XCTAssertTrue(cancelled.contains("cancelled")); XCTAssertNotEqual(cancelled, denied)
+        XCTAssertTrue(SavedKeyPickerView.failureMessage(KeychainError.unsupported).contains("cannot use this Keychain"))
+        XCTAssertTrue(SavedKeyPickerView.failureMessage(KeychainError.ambiguous).contains("More than one"))
+    }
+
     private let accountID = "11111111-1111-4111-8111-111111111111"
     private let secondID = "22222222-2222-4222-8222-222222222222"
     private let outgoing = CredentialReference(keychainPath: "/synthetic/outgoing.keychain-db", service: "outgoing", account: "account")

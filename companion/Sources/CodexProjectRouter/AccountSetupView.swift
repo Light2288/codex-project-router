@@ -37,6 +37,7 @@ struct AccountSetupPresentation {
     @State private var localError: String?
     @State private var suggestion: CredentialReference?
     @State private var suggestionFeedback: String?
+    @State private var suggestionError: Error?
     @State private var suggestionBusy = false
     @State private var manualCodexKeyExpanded = false
     @State private var generation = 0
@@ -105,7 +106,7 @@ struct AccountSetupPresentation {
         .onAppear { active = true }
         .onDisappear { active = false; generation += 1; flow.clearSecret() }
         .onChange(of: flow.step) { _, _ in
-            generation += 1; suggestionBusy = false; suggestion = nil; suggestionFeedback = nil
+            generation += 1; suggestionBusy = false; suggestion = nil; suggestionFeedback = nil; suggestionError = nil
             keyLocationBusy = false; keyLocationError = nil; localError = nil; invalidField = nil
             if case .accountDetails = flow.step { focusedField = .name } else { focusedField = nil }
         }
@@ -147,10 +148,17 @@ struct AccountSetupPresentation {
                 SetupFeedbackText(message: feedback, identifier: "codex-key-feedback", revision: suggestionFeedbackRevision, emphasized: false)
                     .id("codex-key-feedback")
             }
+            if let suggestionError, let details = SavedKeyPickerView.technicalDetails(suggestionError) {
+                DisclosureGroup {
+                    Text(details).font(.caption).textSelection(.enabled)
+                } label: {
+                    Text("Technical details").accessibilityIdentifier("codex-key-technical-details")
+                }
+            }
             if let suggestion {
                 SavedKeyDetails(reference: suggestion)
                 Button("Confirm this is Codex's key") {
-                    generation += 1; flow.confirmCodexKey(suggestion); suggestionFeedback = "Key confirmed for Codex's connection."
+                    generation += 1; suggestionError = nil; flow.confirmCodexKey(suggestion); suggestionFeedback = "Key confirmed for Codex's connection."
                 }.accessibilityIdentifier("codex-confirm-suggestion")
             }
             if flow.form.incomingConfirmed, let reference = flow.form.incomingSelection {
@@ -162,7 +170,7 @@ struct AccountSetupPresentation {
                     Text("Choose the saved item that matches the API key configured in Codex. This does not choose a connection for your projects.")
                         .font(.callout).textSelection(.enabled)
                     SavedKeyPickerView(setup: setup, role: .codexConnection, title: nil) { reference in
-                        generation += 1; suggestion = nil; suggestionBusy = false
+                        generation += 1; suggestion = nil; suggestionBusy = false; suggestionError = nil
                         flow.confirmCodexKey(reference); suggestionFeedback = "Key confirmed for Codex's connection."
                     }.id("codex-key-picker")
                 }.padding(.top, 8)
@@ -415,7 +423,7 @@ struct AccountSetupPresentation {
     private func findCodexKey() {
         generation += 1
         let request = generation, context = setup.preview?.context
-        suggestionBusy = true; suggestion = nil; suggestionFeedback = "Checking the saved connection…"
+        suggestionBusy = true; suggestion = nil; suggestionError = nil; suggestionFeedback = "Checking the saved connection…"
         Task {
             do {
                 let result = try await setup.suggestedIncomingCredential()
@@ -430,7 +438,7 @@ struct AccountSetupPresentation {
                 suggestionBusy = false
             } catch {
                 guard active, generation == request, flow.step == .codexKey, setup.preview?.context == context, setup.state == .ready else { return }
-                suggestionBusy = false; suggestionFeedback = "\(SavedKeyPickerView.failureMessage(error)) Choose the saved key yourself below."
+                suggestionBusy = false; suggestionError = error; suggestionFeedback = "\(SavedKeyPickerView.failureMessage(error)) Choose the saved key yourself below."
             }
         }
     }
