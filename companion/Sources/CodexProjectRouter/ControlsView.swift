@@ -133,6 +133,11 @@ import CompanionCore
                     VStack(alignment: .leading, spacing: CompanionStyle.sectionSpacing) {
                         if let setupNavigation {
                             if let error = setupNavigation.error { CompanionNotice(title: "Setup needs attention", detail: error, kind: .warning) }
+                            if setupNavigation.showsCodexPrerequisiteGuidance {
+                                CompanionNotice(title: "Codex not set up yet?", detail: "If Codex does not yet use a supported API service and API key, configure it first. Then check again and choose Create a new setup. Project Router cannot perform that setup or use ChatGPT subscription sign-in as an API connection.")
+                                Button("Check Codex setup again") { Task { await setupNavigation.refreshEntry() } }
+                                    .accessibilityIdentifier("setup-recheck-prerequisite")
+                            }
                             if let notice = setupNavigation.notice { CompanionNotice(title: notice, kind: .success) }
                             if setupNavigation.flow != nil {
                                 HStack { Text("Unfinished setup in this session").textSelection(.enabled); Button("Resume setup") { setupNavigation.showGuide() } }

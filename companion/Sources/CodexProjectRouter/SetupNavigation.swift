@@ -21,6 +21,13 @@ import Observation
     private var draftID = UUID()
     private var closeTask: Task<Bool, Never>?
     private var saving = false
+    var showsCodexPrerequisiteGuidance: Bool {
+        presentation == .needsAttention && router.selectedConfiguration == nil && !isReady &&
+            flow == nil && draft == nil && !operationalAttention &&
+            (setup.error != nil || router.error != nil) &&
+            ![error, setup.error, router.error].contains(CompanionError.privateState.rawValue) &&
+            setup.pendingReceipt == nil && setup.pendingOperationID == nil
+    }
     var requestGeneration: Int { generation }
     var hasProgress: Bool { flow != nil }
     var isReady: Bool { router.inspection?.configuration.state == "valid" && router.inspection?.configuration.setupState == "ready" }

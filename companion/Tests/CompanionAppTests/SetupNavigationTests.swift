@@ -22,6 +22,62 @@ import Security
         navigation = nil; setup = nil; router = nil; store = nil; backend = nil
         try FileManager.default.removeItem(at: root)
     }
+    func testFailedFirstSetupOffersConditionalPrerequisiteHelpAndRecheck() async throws {
+        await navigation.refreshEntry()
+        let host = NativeProjectHost(ControlsView(controller: router, navigation: QuitGuidanceNavigation(), accountSetup: setup, setupNavigation: navigation))
+        defer { host.close() }; await host.settle()
+        backend.previewError = .commandFailed
+        await navigation.beginNewSetup(); await host.settle()
+        XCTAssertEqual(navigation.presentation, .needsAttention)
+        XCTAssertTrue(navigation.showsCodexPrerequisiteGuidance)
+        XCTAssertEqual(navigation.error, CompanionError.commandFailed.rawValue)
+        XCTAssertTrue(host.text.contains(CompanionError.commandFailed.rawValue))
+        XCTAssertTrue(host.text.contains("If Codex"))
+        XCTAssertNotNil(host.find("setup-recheck-prerequisite"))
+        let allocated = try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("setups").path)
+        backend.previewError = nil
+        guard host.find("setup-recheck-prerequisite") != nil else { return }
+        try host.press("setup-recheck-prerequisite"); await host.settle()
+        XCTAssertEqual(navigation.presentation, .welcome)
+        XCTAssertFalse(navigation.showsCodexPrerequisiteGuidance)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("setups").path), allocated)
+        try host.press("entry-create"); await host.settle()
+        XCTAssertEqual(navigation.flow?.step, .codexKey)
+        XCTAssertTrue(host.text.contains("Codex not set up yet?"))
+        XCTAssertNil(try store.loadDraft()); XCTAssertEqual(native.creates, 0)
+        XCTAssertEqual(backend.commits, 0); XCTAssertEqual(backend.starts, 0); XCTAssertEqual(backend.controls, 0)
+    }
+    func testPrerequisiteHelpNeverOverridesRecoveryPrivateStateOrRememberedSelection() async throws {
+        backend.previewError = .privateState
+        await navigation.beginNewSetup()
+        XCTAssertFalse(navigation.showsCodexPrerequisiteGuidance)
+        backend.previewError = nil; backend.inspectionError = .privateState
+        await navigation.refreshEntry()
+        XCTAssertFalse(navigation.showsCodexPrerequisiteGuidance)
+        backend.inspectionError = nil; backend.recovery = true
+        await navigation.refreshEntry()
+        XCTAssertEqual(navigation.presentation, .needsAttention)
+        XCTAssertFalse(navigation.showsCodexPrerequisiteGuidance)
+        backend.recovery = false; backend.mutationRequiresReconciliation = true
+        await navigation.refreshEntry()
+        XCTAssertFalse(navigation.showsCodexPrerequisiteGuidance)
+        let rememberedRoot = root.appendingPathComponent("remembered")
+        try FileManager.default.createDirectory(at: rememberedRoot, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        let rememberedBackend = NavigationBackend(root: rememberedRoot)
+        let rememberedRouter = RouterController(backend: rememberedBackend, store: PrivateStore(directory: rememberedRoot.appendingPathComponent("companion")), browseHome: rememberedRoot)
+        await rememberedRouter.selectConfiguration(rememberedBackend.config)
+        rememberedBackend.previewError = .commandFailed
+        let rememberedSetup = AccountSetupController(router: rememberedRouter, backend: rememberedBackend, keychain: KeychainStore(security: native, companionPath: "/Synthetic.app/Companion"), browseHome: rememberedRoot)
+        let remembered = SetupNavigation(router: rememberedRouter, setup: rememberedSetup, workspace: SetupWorkspaceStore(root: rememberedRoot))
+        await remembered.refreshEntry()
+        XCTAssertEqual(rememberedRouter.selectedConfiguration, rememberedBackend.config)
+        XCTAssertFalse(remembered.showsCodexPrerequisiteGuidance)
+        let host = NativeProjectHost(ControlsView(controller: rememberedRouter, navigation: QuitGuidanceNavigation(), accountSetup: rememberedSetup, setupNavigation: remembered))
+        defer { host.close() }; await host.settle()
+        XCTAssertNil(host.find("setup-recheck-prerequisite")); XCTAssertNil(remembered.flow)
+        XCTAssertEqual(native.creates, 0); XCTAssertEqual(backend.commits, 0)
+        XCTAssertEqual(backend.starts, 0); XCTAssertEqual(backend.controls, 0)
+    }
     func testWelcomeExplainsAPIOnlySupportAndStorageWithoutBrowse() async throws {
         await navigation.refreshEntry()
         let host = NativeProjectHost(ControlsView(controller: router, navigation: QuitGuidanceNavigation(), accountSetup: setup, setupNavigation: navigation))
@@ -580,6 +636,7 @@ import Security
 @MainActor final class NavigationBackend: CompanionBackend, AccountSetupBackend {
     let config: URL, home: URL
     var ready = false, recovery = false, kind = "accounts", starts = 0, controls = 0
+    var previewError: CompanionError?
     var inspectionError: CompanionError?
     var configurationState: String?
     var holdInspection = false
@@ -598,6 +655,7 @@ import Security
     var uncertainSetupOperationID: String?
     init(root: URL) { config = root.appendingPathComponent("config.json"); home = root.appendingPathComponent("codex") }
     func previewSetup(configPath: URL, browseHome: URL) async throws -> SetupPreview {
+        if let previewError { throw previewError }
         if let inspectionError { throw inspectionError }
         if holdPreview { await withCheckedContinuation { previewWaiter = $0 } }
         if let savedPreview, savedPreview.context.configPath == configPath.path { return savedPreview }

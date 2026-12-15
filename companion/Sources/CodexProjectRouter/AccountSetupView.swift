@@ -177,6 +177,12 @@ struct AccountSetupPresentation {
             } label: {
                 Text("Choose the saved key yourself…").accessibilityIdentifier("codex-manual-choice")
             }
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Codex not set up yet?").font(.headline).textSelection(.enabled)
+                Text("First configure Codex with a supported API service and API key. Project Router cannot do that setup or use ChatGPT subscription sign-in instead. Save your progress and return after Codex is configured.")
+                    .font(.callout).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
+            }
+
         }
     }
     private func detailsStep(_ id: String) -> some View {
