@@ -114,24 +114,43 @@ its location, Open and Check again. Inspection never recreates it or claims that
 Codex's original connection was restored. Unsafe files and outstanding recovery
 remain distinct. Renamed backups are not scanned.
 
-The guide asks for the original Codex key, connection name and HTTPS API address,
-connection API key, explicit default and review. The original key verifies the
-requests Codex already sends; the connection key is used for outgoing project
-requests. Confirming one never chooses the other. They may intentionally be the
-same. This requires an existing compatible custom API provider. ChatGPT
-subscription sign-in cannot be selected as a connection or mixed with API-key
-connections across projects. Setup does not change
-Codex authentication or create an account with a provider.
+The guide first asks you to **Identify Codex's current API key**, then asks for
+connection details, the connection key, an explicit default and review. This
+first key lets Project Router recognise incoming Codex requests; it does not
+choose the connection used for projects without an override. Those outgoing
+connections and their default come later. The same key can serve both roles.
+Codex must already be configured with a compatible API service and key. The app
+does not perform that setup, change Codex authentication, or create a provider
+account. ChatGPT subscription sign-in cannot be selected or mixed with API
+connections across projects. First-use entry errors retain their original message
+and, where appropriate, conditional prerequisite advice and **Check Codex setup
+again**. After configuring Codex, check again and choose **Create a new setup**.
+Recovery and unsafe/private-state errors retain priority.
 
-**Use a saved key** shows **Find saved keys**, scoped to one supported default user
-Keychain. The completed search shows its exact scope; selection uses **Use this
-key for this connection** or **Use this key for Codex's connection**. **Advanced
-search options** contains service/account filters and an optional exact supported
-user-owned Keychain path. The UI does not query every Keychain or silently skip a
-failed requested location. Unusable service/account rows contribute a visible
-omission count; denial, unsupported scope, ambiguity and genuine empty results
-remain distinct. Suggestions recognize the supported fixed helper with valid
-optional timing fields, without executing it or retrieving a key value.
+**Find Codex's key automatically** recognises a supported fixed helper reference
+without executing it or retrieving the key value. Finding a candidate does not
+confirm it: inspect the metadata, then choose **Confirm this is Codex's key**.
+Unsupported recognition is distinct from a recognised item that cannot be found.
+**Choose the saved key yourself…** is the collapsed manual alternative; opening
+it does not search or select a key.
+
+The shared saved-key picker shows its location, **Choose Keychain…**, optional
+**Advanced search options**, then **Search saved keys** and results. Service and
+Account filters match exact saved-item attributes, not the connection name or
+API address; leave them blank when unknown. Advanced also permits a full path.
+The native chooser selects one existing file without changing the default
+Keychain or search list. Selection does not search, create a Keychain or grant
+secret access; existing supported-path/ownership checks remain authoritative.
+Cancelling leaves the prior search and confirmed choice intact. Changed options
+invalidate results and require an explicit new search.
+
+Search uses one supported default user Keychain or the explicit selected file,
+never a silent fallback or all Keychains. Results identify the scope and expose
+metadata only. Explicit selection confirms the Codex item or chooses **Use this
+key for this connection**, according to the current role. Unusable rows contribute
+an omission count. No default Keychain, denied access, cancellation, unsupported
+scope, ambiguity and successful zero matches have distinct feedback. Native status
+numbers remain selectable in **Technical details**, outside the primary message.
 
 **Paste an API key** shows a concealed field immediately below the method choices.
 The key is created only on final **Save setup** / **Import connections**.

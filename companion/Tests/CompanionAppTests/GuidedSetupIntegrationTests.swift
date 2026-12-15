@@ -11,11 +11,13 @@ import Security
     private var backend: ProcessBackend!, router: RouterController!, setup: AccountSetupController!, navigation: SetupNavigation!, host: NativeProjectHost!
     private var original: CredentialReference!
     private var privateStore: PrivateStore?
+    private var previousSearchPaths: Set<String> = []
     private var previousDefault: (OSStatus, SecKeychain?)?
     override func setUp() async throws {
         root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Caches/guided-acceptance-\(UUID())")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         previousDefault = try defaultKeychain()
+        previousSearchPaths = Set(try searchList().map { try keychainPath($0) })
         keychain = try OwnedScratchKeychain(parent: root.path); try keychain.create()
         home = root.appendingPathComponent("codex")
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
@@ -60,6 +62,7 @@ import Security
             if let before = previousDefault.1, let after = current.1 { XCTAssertTrue(CFEqual(before, after)) }
             else { XCTAssertNil(previousDefault.1); XCTAssertNil(current.1) }
         }
+        XCTAssertEqual(Set(try searchList().map { try keychainPath($0) }), previousSearchPaths)
         if let root { try FileManager.default.removeItem(at: root) }
     }
     private func mount() async {
@@ -142,6 +145,72 @@ import Security
         XCTAssertEqual(try Data(contentsOf: destination), before)
         XCTAssertEqual(try Data(contentsOf: home.appendingPathComponent("config.toml")), provider)
         XCTAssertNil(router.ownedRouter)
+    }
+    func testCodexAutomaticAndManualSelectionUseOnlyOwnedKeychain() async throws {
+        try requireUnlockedNativeSession()
+        let application = NSApplication.shared
+        let previousPolicy = application.activationPolicy()
+        NSApp.setActivationPolicy(.regular); NSApp.activate()
+        defer {
+            for panel in NSApp.windows.compactMap({ $0 as? NSOpenPanel }) where panel.isVisible { panel.cancel(nil) }
+            NSApp.setActivationPolicy(previousPolicy)
+        }
+        await navigation.refreshEntry(); await mount()
+        try host.press("entry-create"); await wait { self.navigation.flow != nil }
+        let flow = try XCTUnwrap(navigation.flow)
+        try host.press("codex-find-key"); await wait { self.host.find("codex-confirm-suggestion") != nil }
+        XCTAssertFalse(flow.form.incomingConfirmed)
+        try host.press("codex-confirm-suggestion"); await host.settle()
+        XCTAssertEqual(flow.form.incomingSelection, original)
+        XCTAssertNil(flow.form.accounts[0].credential); XCTAssertTrue(flow.form.defaultSelection.isEmpty)
+        try host.press("codex-manual-choice"); await host.settle()
+        try host.press("keychain-search-options"); await host.settle()
+        try edit("keychain-path-filter", URL(fileURLWithPath: keychain.path).deletingLastPathComponent().appendingPathComponent("previous.keychain-db").path)
+        await host.settle()
+        try host.press("keychain-choose-file"); await host.settle()
+        let panel = try XCTUnwrap(NSApp.windows.compactMap { $0 as? NSOpenPanel }.first { $0.isVisible })
+        try await host.selectExistingFile(URL(fileURLWithPath: keychain.path), in: panel)
+        XCTAssertNil(host.find("keychain-use-0"))
+        try host.press("keychain-lookup"); await wait { self.host.find("keychain-use-0") != nil }
+        XCTAssertTrue(host.text.contains(keychain.path))
+        try host.press("keychain-use-0"); await host.settle()
+        XCTAssertEqual(flow.form.incomingSelection, original)
+        let plain = URL(fileURLWithPath: keychain.path).deletingLastPathComponent().appendingPathComponent("ordinary-file.txt")
+        try Data("PUBLIC_NOT_A_KEYCHAIN".utf8).write(to: plain)
+        defer { do { try FileManager.default.removeItem(at: plain) } catch { XCTFail("Owned plain-file cleanup: \(error)") } }
+        try host.press("keychain-choose-file"); await host.settle()
+        let invalidPanel = try XCTUnwrap(NSApp.windows.compactMap { $0 as? NSOpenPanel }.first { $0.isVisible })
+        try await host.selectExistingFile(plain, in: invalidPanel)
+        try host.press("keychain-lookup")
+        await wait { self.host.find("keychain-technical-details") != nil || self.host.text.contains("cannot use this Keychain") }
+        XCTAssertNil(host.find("keychain-use-0")); XCTAssertTrue(host.text.contains(plain.path))
+        XCTAssertEqual(flow.form.incomingSelection, original); XCTAssertTrue(flow.form.incomingConfirmed)
+        XCTAssertNil(flow.form.accounts[0].credential); XCTAssertTrue(flow.form.defaultSelection.isEmpty)
+        let items = try await KeychainStore().browseMetadata(keychainPath: keychain.path)
+        XCTAssertEqual(items.references, [original])
+        XCTAssertEqual(try Data(contentsOf: home.appendingPathComponent("config.toml")), provider)
+        XCTAssertNil(router.ownedRouter); XCTAssertEqual(router.desktopConfirmation, .unknown)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: try XCTUnwrap(navigation.destination).path))
+    }
+    func testMissingProviderGuidanceCanReturnToFirstStepWithoutActivation() async throws {
+        await navigation.refreshEntry(); await mount()
+        let providerURL = home.appendingPathComponent("config.toml")
+        defer { do { try provider.write(to: providerURL) } catch { XCTFail("Owned provider restore: \(error)") } }
+        for invalid in ["", "model_provider = \"synthetic\"\n[model_providers.synthetic]\nbase_url = \"http://unsupported.invalid/v1\"\n"] {
+            try Data(invalid.utf8).write(to: providerURL)
+            await navigation.beginNewSetup(); await host.settle()
+            XCTAssertNil(navigation.flow); XCTAssertTrue(navigation.showsCodexPrerequisiteGuidance)
+            XCTAssertTrue(host.text.contains("If Codex")); XCTAssertNotNil(navigation.error ?? router.error)
+            guard host.find("setup-recheck-prerequisite") != nil else { return XCTFail("Missing conditional recheck") }
+            try provider.write(to: providerURL)
+            try host.press("setup-recheck-prerequisite"); await wait { self.navigation.presentation == .welcome }
+            try host.press("entry-create"); await wait { self.navigation.flow?.step == .codexKey }
+            XCTAssertFalse(try XCTUnwrap(navigation.flow).form.incomingConfirmed)
+            XCTAssertNil(router.selectedConfiguration); XCTAssertNil(router.ownedRouter)
+            XCTAssertEqual(router.desktopConfirmation, .unknown)
+            XCTAssertEqual(try Data(contentsOf: providerURL), provider)
+            try navigation.discardDraft(); await host.settle()
+        }
     }
     func testRenderedImportPreservesExactPairsAliasesAndCheckpointWithoutActivation() async throws {
         let outgoing = CredentialReference(keychainPath: keychain.path, service: "owned-import-outgoing", account: "synthetic-work")

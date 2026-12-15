@@ -164,6 +164,11 @@ private final class NativeKeychainSecurity: KeychainSecurity {
         var keychain: SecKeychain?
         try check(path.withCString { SecKeychainOpen($0, &keychain) })
         guard let keychain, try self.path(keychain) == path else { throw KeychainError.unsupported }
+        // Open can return a lazy handle for an ordinary file; reject it before a misleading empty query.
+        var status: SecKeychainStatus = 0
+        let checked = SecKeychainGetStatus(keychain, &status)
+        if checked == errSecInvalidKeychain { throw KeychainError.unsupported }
+        try check(checked)
         return keychain
     }
     func searchListPaths() throws -> [String] {

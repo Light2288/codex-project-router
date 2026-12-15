@@ -91,6 +91,7 @@ import XCTest
         XCTAssertEqual(accepted, .success)
         for _ in 0..<30 where panel.isVisible { await settle() }
         XCTAssertFalse(panel.isVisible); XCTAssertEqual(panel.url?.path, file.path)
+        await settle()
     }
 
     func confirmDestination(_ destination: URL) async throws {

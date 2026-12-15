@@ -265,12 +265,20 @@ when adapting it for a human walkthrough:
    lock or home evidence differs, stop/reap only that child and preserve evidence.
 6. To go beyond welcome, separately provision an owned disposable file-backed
    Keychain/original item, following `OwnedScratchKeychain` and
-   `GuidedSetupIntegrationTests.setUp()`. Use only public synthetic values through
-   native entry/API, and an explicit helper reference to that disposable item.
-   Neither a home override nor a private Codex folder isolates the macOS Keychain.
-   Browse this exact path in **Advanced search options** for saved-key completion;
-   in paste mode enter it in **Advanced — where to save this key**. Do not allow
-   automatic discovery to place walkthrough keys in your normal default Keychain.
+   `GuidedSetupIntegrationTests.setUp()`. Use public synthetic values and a
+   supported helper reference explicitly naming that file. The app recognises
+   that reference without executing its command. Neither a home override nor a
+   private Codex folder isolates macOS Keychain. **Find Codex's key automatically**
+   must find only that item; confirmation is a separate action. For manual review,
+   expand **Choose the saved key yourself…**, use **Choose Keychain…** for that exact
+   owned file, then **Search saved keys**. Optional Service/Account filters and
+   direct path entry precede Search in **Advanced search options**. Blank filters
+   include any saved item in that file; they do not broaden the Keychain scope.
+   In paste mode use the owned file in **Advanced — where to save this key**.
+   Do not place walkthrough keys in the normal default Keychain. A retained
+   human-review copy may have its manual location prepared through the native
+   chooser, with the alternative then collapsed and no search/confirmation.
+   Record that preparation as operator assistance, not independent user success.
 7. Complete the guide to ready, without Start/activation. Repeat Finish later and
    relaunch using the same disposable home, requiring pasted-key re-entry. Reopen
    its ready setup directly and through **Open an existing setup…** / **Open
