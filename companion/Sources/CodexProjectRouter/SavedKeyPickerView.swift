@@ -7,6 +7,7 @@ import Security
     enum Role: Hashable { case codexConnection, account(String) }
     let setup: AccountSetupController
     let role: Role
+    var title: String? = "Saved API keys"
     let onChoose: (CredentialReference) -> Void
     @State private var advanced = false
     @State private var service = ""
@@ -24,7 +25,7 @@ import Security
     var body: some View {
         ScrollViewReader { proxy in
             VStack(alignment: .leading, spacing: 10) {
-                Text("Saved API keys").font(.headline).textSelection(.enabled)
+                if let title { Text(title).font(.headline).textSelection(.enabled) }
                 Text("Service and Account are Keychain item names, separate from your connection name or API address.")
                     .font(.caption).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
                 Button("Find saved keys") { findKeys() }

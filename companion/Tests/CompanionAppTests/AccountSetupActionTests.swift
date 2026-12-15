@@ -220,12 +220,46 @@ import Darwin
         }
     }
 
+    func testCodexManualChoiceIsSecondaryAndDoesNotSearchOnExpansion() async throws {
+        try await withGuide(firstSetup: true) { host, flow, native, backend, _ in
+            XCTAssertNil(host.find("keychain-lookup"), "Manual search starts collapsed")
+            XCTAssertEqual(native.queries, 0); XCTAssertEqual(native.defaultDiscoveries, 0)
+            guard host.find("codex-manual-choice") != nil else { return XCTFail("Missing manual alternative") }
+            try host.press("codex-manual-choice"); await host.settle()
+            XCTAssertNotNil(host.find("keychain-lookup"))
+            XCTAssertFalse(host.text.contains("Saved API keys"), "The Codex alternative has one heading")
+            XCTAssertEqual(native.queries, 0); XCTAssertEqual(native.defaultDiscoveries, 0)
+            native.rows = [[kSecAttrService as String: "Desktop", kSecAttrAccount as String: "Original"]]
+            try host.press("keychain-lookup"); await self.waitFor("1 saved key found", host: host)
+            XCTAssertFalse(flow.form.incomingConfirmed)
+            try host.press("keychain-use-0"); await host.settle()
+            XCTAssertTrue(flow.form.incomingConfirmed)
+            XCTAssertNil(flow.form.accounts.first?.credential); XCTAssertTrue(flow.form.defaultSelection.isEmpty)
+            XCTAssertEqual(native.creates, 0); XCTAssertEqual(backend.commits, 0)
+            XCTAssertEqual(backend.starts, 0); XCTAssertEqual(backend.activations, 0)
+        }
+    }
+
+    func testPauseGuidanceIsBesideActionAndPauseClearsPastedValue() async throws {
+        try await withGuide { host, flow, _, _, actions in
+            host.window.setContentSize(NSSize(width: 600, height: 560)); await host.settle()
+            let guidance = try XCTUnwrap(host.find("setup-pause-guidance"))
+            let pause = try XCTUnwrap(host.find("setup-finish-later"))
+            XCTAssertGreaterThanOrEqual(guidance.accessibilityFrame().minY, pause.accessibilityFrame().maxY)
+            flow.secret.value = "PUBLIC_PAUSE_FIXTURE"
+            try host.press("setup-finish-later"); await host.settle()
+            XCTAssertEqual(actions.pauses, 1); XCTAssertTrue(flow.secret.value.isEmpty)
+        }
+    }
+
     func testOriginalSuggestionDoesNotChooseOutgoingKeyOrDefault() async throws {
         try await withGuide(firstSetup: true) { host, flow, native, backend, actions in
-            XCTAssertTrue(host.text.contains("The key Codex already uses"))
-            XCTAssertTrue(host.text.contains("choose the key for your project connection separately"))
-            try host.press("codex-find-key"); await self.waitFor("could not recognize", host: host)
-            XCTAssertNotNil(host.find("keychain-lookup")); XCTAssertFalse(flow.form.incomingConfirmed)
+            XCTAssertTrue(host.text.contains("Identify Codex's current API key"))
+            XCTAssertTrue(host.text.contains("choose your project connections and their default"))
+            try host.press("codex-find-key"); await self.waitFor("could not identify", host: host)
+            XCTAssertNotNil(host.find("codex-manual-choice")); XCTAssertFalse(flow.form.incomingConfirmed)
+            try host.press("codex-manual-choice"); await host.settle()
+            XCTAssertNotNil(host.find("keychain-lookup"))
             native.rows = [[kSecAttrService as String: "Desktop", kSecAttrAccount as String: "Original"]]
             try host.press("keychain-lookup"); await self.waitFor("1 saved key found", host: host)
             XCTAssertFalse(flow.form.incomingConfirmed)
@@ -305,10 +339,10 @@ import Darwin
             XCTAssertTrue(flow.form.incomingConfirmed); XCTAssertEqual(native.queries, 1)
             native.rows = []
             try host.press("codex-find-key"); await self.waitFor("No matching saved key", host: host)
-            XCTAssertNotNil(host.find("keychain-lookup"))
+            XCTAssertNotNil(host.find("codex-manual-choice"))
             native.rows = Array(repeating: [kSecAttrService as String: "Desktop", kSecAttrAccount as String: "Original"], count: 2)
             try host.press("codex-find-key"); await self.waitFor("More than one", host: host)
-            XCTAssertTrue(host.text.contains("manually below")); XCTAssertNil(host.find("codex-confirm-suggestion"))
+            XCTAssertTrue(host.text.contains("Choose the saved key yourself")); XCTAssertNil(host.find("codex-confirm-suggestion"))
             try self.assertVisible("codex-key-feedback", host: host)
             try self.assertFeedbackFocused("codex-key-feedback", host: host)
             XCTAssertEqual(native.queries, 3)

@@ -38,6 +38,7 @@ struct AccountSetupPresentation {
     @State private var suggestion: CredentialReference?
     @State private var suggestionFeedback: String?
     @State private var suggestionBusy = false
+    @State private var manualCodexKeyExpanded = false
     @State private var generation = 0
     @State private var active = false
     @State private var keyLocation = ""
@@ -60,7 +61,7 @@ struct AccountSetupPresentation {
     }
     private var heading: String {
         switch flow.step {
-        case .codexKey: return "The key Codex already uses"
+        case .codexKey: return "Identify Codex's current API key"
         case .accountDetails: return "Name and address"
         case let .accountKey(id): return "Choose the API key for \(account(id)?.displayName ?? "this connection")"
         case .defaultAccount: return "Choose the default connection"
@@ -119,7 +120,7 @@ struct AccountSetupPresentation {
     }
     private var progressName: String {
         switch flow.step {
-        case .codexKey: return "Codex connection"
+        case .codexKey: return "Codex's current API key"
         case .accountDetails: return "Connection details"
         case .accountKey: return "Connection API key"
         case .defaultAccount: return "Default connection"
@@ -137,9 +138,9 @@ struct AccountSetupPresentation {
     }
     private var codexKeyStep: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Codex already sends an API key when it connects. Choose the saved key it uses so the companion can accept those requests. You will choose the key for your project connection separately. You can use the same key for both.").textSelection(.enabled)
-            Text("This choice does not change Codex's sign-in settings or choose the connection used for your projects.").font(.callout).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
-            Button("Find the saved key Codex uses") { findCodexKey() }
+            Text("Project Router needs to recognise the requests Codex sends it. Find and confirm the saved API key that Codex is already configured to use.").textSelection(.enabled)
+            Text("This records the key for Project Router and leaves Codex's settings unchanged. You will choose your project connections and their default in the next steps.").font(.callout).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
+            Button("Find Codex's key automatically") { findCodexKey() }
                 .accessibilityIdentifier("codex-find-key").disabled(suggestionBusy)
             if suggestionBusy { ProgressView("Checking the saved connection…").controlSize(.small) }
             if let feedback = suggestionFeedback {
@@ -148,7 +149,7 @@ struct AccountSetupPresentation {
             }
             if let suggestion {
                 SavedKeyDetails(reference: suggestion)
-                Button("Use this key for Codex's connection") {
+                Button("Confirm this is Codex's key") {
                     generation += 1; flow.confirmCodexKey(suggestion); suggestionFeedback = "Key confirmed for Codex's connection."
                 }.accessibilityIdentifier("codex-confirm-suggestion")
             }
@@ -156,13 +157,18 @@ struct AccountSetupPresentation {
                 Text("Confirmed for Codex's connection").font(.headline).textSelection(.enabled)
                 SavedKeyDetails(reference: reference)
             }
-            Text("Choose a different saved key").font(.headline).textSelection(.enabled)
-            SavedKeyPickerView(setup: setup, role: .codexConnection) { reference in
-                generation += 1; suggestion = nil; suggestionBusy = false
-                flow.confirmCodexKey(reference); suggestionFeedback = "Key confirmed for Codex's connection."
-            }.id("codex-key-picker")
-            Text("If no matching key is saved, correct Codex's custom API provider authentication first. You can save your progress and finish later.")
-                .font(.caption).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
+            DisclosureGroup(isExpanded: $manualCodexKeyExpanded) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Choose the saved item that matches the API key configured in Codex. This does not choose a connection for your projects.")
+                        .font(.callout).textSelection(.enabled)
+                    SavedKeyPickerView(setup: setup, role: .codexConnection, title: nil) { reference in
+                        generation += 1; suggestion = nil; suggestionBusy = false
+                        flow.confirmCodexKey(reference); suggestionFeedback = "Key confirmed for Codex's connection."
+                    }.id("codex-key-picker")
+                }.padding(.top, 8)
+            } label: {
+                Text("Choose the saved key yourself…").accessibilityIdentifier("codex-manual-choice")
+            }
         }
     }
     private func detailsStep(_ id: String) -> some View {
@@ -316,6 +322,15 @@ struct AccountSetupPresentation {
                 Button("Show safe recovery steps", action: onShowRecovery).accessibilityIdentifier("setup-show-recovery")
                 Text("Your choices stay here. Leaving the guide clears any pasted key, so you will need to enter it again.").font(.caption).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
             }
+            if setup.state == .ready {
+                Text("Save your progress and resume this unfinished setup later.")
+                    .font(.caption).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
+                    .accessibilityIdentifier("setup-pause-guidance")
+                if flow.form.nativeAccountID != nil {
+                    Text("Pasted API keys are cleared and must be entered again when you resume.")
+                        .font(.caption).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
+                }
+            }
             HStack {
                 Button(setup.state == .saved ? "Done" : "Close") { flow.clearSecret(); onClose() }
                     .keyboardShortcut(.cancelAction).disabled(!setup.canDismiss)
@@ -407,15 +422,15 @@ struct AccountSetupPresentation {
                 guard active, generation == request, flow.step == .codexKey, setup.preview?.context == context, setup.state == .ready else { return }
                 switch result {
                 case .unrecognized:
-                    suggestionFeedback = "The companion could not recognize how Codex finds its key. Choose the saved key manually below."
+                    suggestionFeedback = "Project Router could not identify the saved key from Codex's configuration. Choose the saved key yourself below."
                 case let .searched(path, reference):
                     suggestion = reference
-                    suggestionFeedback = reference == nil ? "No matching saved key was found in \(path). Choose a saved key manually below, or check Codex's custom API provider authentication." : "Suggested key found in \(path). Confirm it below if this is the key Codex uses."
+                    suggestionFeedback = reference == nil ? "No matching saved key was found in \(path). Choose the saved key yourself below. If Codex is not configured yet, set it up with a supported API service first." : "Suggested key found in \(path). Confirm it below if this is the key Codex uses."
                 }
                 suggestionBusy = false
             } catch {
                 guard active, generation == request, flow.step == .codexKey, setup.preview?.context == context, setup.state == .ready else { return }
-                suggestionBusy = false; suggestionFeedback = "\(SavedKeyPickerView.failureMessage(error)) Choose a saved key manually below."
+                suggestionBusy = false; suggestionFeedback = "\(SavedKeyPickerView.failureMessage(error)) Choose the saved key yourself below."
             }
         }
     }
