@@ -12,10 +12,14 @@
 
 **Approval state:** The user confirmed the five-part scope/design proposal with
 “scope/design confirmed”, then separately approved the presented DRAFT
-specification with “approved”, both on 2026-12-15. Implementation planning is
-authorized. Separate implementation-plan approval remains pending; no product
-implementation is authorized yet. Definition-stage observations below are
-historical checkpoints, not the current approval state.
+specification with “approved”, then separately approved the presented plan with
+“approved”, all on 2026-12-15. The approved pair authorizes this bounded native
+implementation. Definition-stage observations below are historical checkpoints,
+not the current approval state.
+
+**Implementation status:** Product changes and ordered verification are complete
+locally. Final sequential review and isolated Step 1 reopen remain pending in the
+approved closeout order; see [validation](../../validation/companion-codex-key-step-followup.md).
 
 **Provenance:** The continuing Step 1 human review in this chat, the user's
 “before proceeding, fix this first step with the evidences gathered”, the ensuing

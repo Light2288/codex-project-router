@@ -632,56 +632,127 @@ import Darwin
 
     func testCodexSearchStatesRemainReachableAcrossAppearances() async throws {
         try requireUnlockedNativeSession()
-        try await withGuide(firstSetup: true, recognizedHint: true, foreground: true) { host, flow, native, _, _ in
-            @MainActor func reveal(_ id: String) async throws {
-                let item = try XCTUnwrap(host.matches(id).first { $0.accessibilityRole() == .disclosureTriangle } ?? host.find(id))
-                let content = try XCTUnwrap(host.window.contentView)
-                @MainActor func scroll(in view: NSView) -> NSScrollView? {
-                    if let area = view as? NSScrollView { return area }
-                    return view.subviews.lazy.compactMap { scroll(in: $0) }.first
-                }
-                let area = try XCTUnwrap(scroll(in: content)), document = try XCTUnwrap(area.documentView)
-                let rectangle = document.convert(host.window.convertFromScreen(item.accessibilityFrame()), from: nil)
-                document.scrollToVisible(rectangle); area.reflectScrolledClipView(area.contentView)
-                await host.settle()
-                try self.assertVisible(id, host: host)
-            }
-            let longPath = "/synthetic/A different home 開発 with spaces/" + String(repeating: "long-location-", count: 9) + "/owned.keychain-db"
-            for appearance in [NSAppearance.Name.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua] {
-                host.window.appearance = try XCTUnwrap(NSAppearance(named: appearance))
-                for size in [NSSize(width: 600, height: 560), NSSize(width: 800, height: 820)] {
+        let longPath = "/synthetic/A different home 開発 with spaces/" + String(repeating: "long-location-", count: 9) + "/owned.keychain-db"
+        for appearance in [NSAppearance.Name.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua] {
+            for size in [NSSize(width: 600, height: 560), NSSize(width: 800, height: 820)] {
+                try await withGuide(firstSetup: true, recognizedHint: true, foreground: true) { host, flow, native, _, _ in
+                    @MainActor func reveal(_ id: String) async throws {
+                        let item = try XCTUnwrap(host.matches(id).first { $0.accessibilityRole() == .disclosureTriangle } ?? host.find(id))
+                        let content = try XCTUnwrap(host.window.contentView)
+                        @MainActor func scroll(in view: NSView) -> NSScrollView? {
+                            if let area = view as? NSScrollView { return area }
+                            return view.subviews.lazy.compactMap { scroll(in: $0) }.first
+                        }
+                        let area = try XCTUnwrap(scroll(in: content)), document = try XCTUnwrap(area.documentView)
+                        // Disclosure animation changes frames; retry with current geometry rather than an intermediate frame.
+                        for _ in 0..<8 {
+                            let rectangle = document.convert(host.window.convertFromScreen(item.accessibilityFrame()), from: nil)
+                            document.scrollToVisible(rectangle); area.reflectScrolledClipView(area.contentView)
+                            await host.settle()
+                            let visible = host.window.convertToScreen(area.contentView.convert(area.contentView.bounds, to: nil))
+                            let frame = item.accessibilityFrame()
+                            if item.accessibilityRole() == .disclosureTriangle {
+                                if frame.minY >= visible.minY, frame.maxY <= visible.maxY { break }
+                            } else if visible.contains(frame) { break }
+                        }
+                        try self.assertVisible(id, host: host)
+                    }
+                    @MainActor func capture(_ state: String) async throws {
+                        var previous: Data?, settled = false
+                        // Capture settled native transitions rather than fading copies of a moved confirmation.
+                        for _ in 0..<10 {
+                            await host.settle()
+                            let view = try XCTUnwrap(host.window.contentView)
+                            let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+                            view.cacheDisplay(in: view.bounds, to: bitmap)
+                            let pixels = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+                            if pixels == previous { settled = true; break }
+                            previous = pixels
+                        }
+                        XCTAssertTrue(settled, "Native capture must finish its disclosure/feedback transition")
+                        try host.snapshot("key-followup-\(state)-\(appearance.rawValue)-\(Int(size.width))", width: size.width, height: size.height)
+                    }
+                    host.window.appearance = try XCTUnwrap(NSAppearance(named: appearance))
                     host.window.setContentSize(size); await host.settle()
-                    if host.find("keychain-lookup") != nil { try host.press("codex-manual-choice"); await host.settle() }
-                    native.defaultFailure = nil
+                    XCTAssertFalse(try XCTUnwrap(host.find("setup-next")).isAccessibilityEnabled())
+                    try await capture("initial")
+                    native.defaultPath = longPath
                     native.rows = [[kSecAttrService as String: "Desktop", kSecAttrAccount as String: "Original"]]
                     try host.press("codex-find-key"); await self.waitFor("Suggested key found", host: host)
                     XCTAssertFalse(flow.form.incomingConfirmed)
-                    try await reveal("codex-confirm-suggestion")
-                    try host.snapshot("codex-key-found-\(appearance.rawValue)-\(Int(size.width))", width: size.width, height: size.height)
-                    native.defaultFailure = .nativeStatus(errSecNoDefaultKeychain)
-                    try host.press("codex-find-key"); await self.waitFor("No default Keychain was found", host: host)
-                    try await reveal("codex-manual-choice")
-                    try host.snapshot("codex-key-no-default-\(appearance.rawValue)-\(Int(size.width))", width: size.width, height: size.height)
+                    try await reveal("codex-confirm-suggestion"); try await capture("suggested")
+                    try host.press("codex-key-details"); await host.settle()
+                    try await reveal("codex-confirm-suggestion"); try await capture("details")
+                    try host.press("codex-confirm-suggestion"); await host.settle()
+                    _ = try self.singleConfirmation(host)
+                    try self.assertVisible("codex-key-confirmation", host: host)
+                    try self.assertFeedbackFocused("codex-key-confirmation", host: host)
+                    try await capture("confirmed")
+                    try host.press("codex-key-details"); await host.settle()
                     try host.press("codex-manual-choice"); await host.settle()
-                    let advanced = try XCTUnwrap(host.find("keychain-search-options"))
-                    if host.find("keychain-path-filter") == nil {
-                        XCTAssertTrue(advanced.accessibilityPerformPress()); await host.settle()
-                    }
-                    try self.edit(host.find("keychain-path-filter"), value: longPath, host: host)
-                    await host.settle()
-                    try host.press("keychain-lookup"); await self.waitFor("1 saved key found", host: host)
+                    try host.press("keychain-search-options"); await host.settle()
+                    try self.edit(host.find("keychain-path-filter"), value: longPath, host: host); await host.settle()
+                    native.rows = [
+                        [kSecAttrService as String: "Desktop", kSecAttrAccount as String: "Original"],
+                        [kSecAttrService as String: "Desktop", kSecAttrAccount as String: "Other"],
+                        [kSecAttrService as String: "Other", kSecAttrAccount as String: "Original"]
+                    ]
+                    try host.press("keychain-lookup"); await self.waitFor("3 saved keys found", host: host)
                     XCTAssertEqual(native.lastPath, longPath)
                     try await reveal("keychain-scope")
-                    let path = try XCTUnwrap(host.find("keychain-scope"))
-                    XCTAssertGreaterThan(path.accessibilityFrame().height, 16)
-                    try host.snapshot("codex-key-manual-scope-\(appearance.rawValue)-\(Int(size.width))", width: size.width, height: size.height)
-                    try await reveal("keychain-use-0")
-                    let footer = try XCTUnwrap(host.find("setup-finish-later"))
-                    let content = try XCTUnwrap(host.window.contentView)
+                    XCTAssertGreaterThan(try XCTUnwrap(host.find("keychain-scope")).accessibilityFrame().height, 16)
+                    for index in 0..<3 { try await reveal("keychain-use-\(index)") }
+                    try await reveal("keychain-use-1"); try await capture("manual-results")
+                    try host.press("keychain-use-1"); await host.settle()
+                    _ = try self.singleConfirmation(host)
+                    try self.assertVisible("codex-key-confirmation", host: host)
+                    try self.assertFeedbackFocused("codex-key-confirmation", host: host)
+                    try await capture("manual-confirmed")
+                    if appearance == .aqua, size.width == 600 {
+                        let clipboard = NativeClipboard(); defer { clipboard.restore() }
+                        let message = "Key confirmed for Codex's connection."
+                        try host.selectText(message, range: NSRange(location: 0, length: message.utf16.count))
+                        XCTAssertEqual(try host.copySelection(), message)
+                    }
+                    let queries = native.queries
+                    try host.press("codex-manual-choice"); await host.settle()
+                    try host.press("codex-manual-choice"); await host.settle()
+                    XCTAssertTrue(host.text.contains("Search location: " + longPath))
+                    XCTAssertEqual(native.queries, queries)
+                    _ = try self.singleConfirmation(host)
+                    try await reveal("keychain-scope"); try await capture("reopened-location")
+                    native.failure = .nativeStatus(errSecAuthFailed)
+                    try host.press("keychain-lookup"); await self.waitFor("could not access this Keychain", host: host)
+                    XCTAssertEqual(flow.form.incomingSelection?.account, "Other")
+                    XCTAssertTrue(try XCTUnwrap(host.find("setup-next")).isAccessibilityEnabled())
+                    try await reveal("keychain-feedback"); try await capture("error-retains-confirmation")
+                    let footer = try XCTUnwrap(host.find("setup-finish-later")), content = try XCTUnwrap(host.window.contentView)
                     XCTAssertTrue(host.window.convertToScreen(content.bounds).contains(footer.accessibilityFrame()))
-                    try host.snapshot("codex-key-manual-result-\(appearance.rawValue)-\(Int(size.width))", width: size.width, height: size.height)
                 }
             }
+        }
+    }
+
+    func testLateChooserResultCannotChangeCollapsedCodexLocation() async throws {
+        try requireUnlockedNativeSession()
+        try await withGuide(firstSetup: true, foreground: true) { host, flow, native, backend, _ in
+            defer { for panel in NSApp.windows.compactMap({ $0 as? NSOpenPanel }) where panel.isVisible { panel.cancel(nil) } }
+            let root = URL(fileURLWithPath: backend.preview.context.configPath).deletingLastPathComponent()
+            let file = root.appendingPathComponent("new-owned.keychain-db"), previous = root.appendingPathComponent("previous.keychain-db").path
+            try Data("PUBLIC_SYNTHETIC_PLACEHOLDER".utf8).write(to: file)
+            try host.press("codex-manual-choice"); await host.settle()
+            try host.press("keychain-search-options"); await host.settle()
+            try self.edit(host.find("keychain-path-filter"), value: previous, host: host); await host.settle()
+            let toggle = try XCTUnwrap(host.find("codex-manual-choice"))
+            try host.press("keychain-choose-file"); await host.settle()
+            let panel = try XCTUnwrap(NSApp.windows.compactMap { $0 as? NSOpenPanel }.first { $0.isVisible })
+            try await host.selectExistingFile(file, in: panel) {
+                XCTAssertTrue(toggle.accessibilityPerformPress()); await host.settle()
+            }
+            try host.press("codex-manual-choice"); await host.settle()
+            XCTAssertTrue(host.text.contains("Search location: " + previous))
+            XCTAssertFalse(flow.form.incomingConfirmed)
+            XCTAssertEqual(native.queries, 0); XCTAssertEqual(native.defaultDiscoveries, 0)
         }
     }
 

@@ -129,12 +129,17 @@ Recovery and unsafe/private-state errors retain priority.
 
 **Find Codex's key automatically** recognises a supported fixed helper reference
 without executing it or retrieving the key value. Finding a candidate does not
-confirm it: inspect the metadata, then choose **Confirm this is Codex's key**.
+confirm it: its location stays visible, and **Key details** opens its Service and
+Account metadata when needed. Choose **Confirm this is Codex's key** explicitly.
+Confirmation appears immediately after the action with a checkmark and text;
+the selected item's action becomes **Confirmed**. One current confirmation stays
+visible when manual results disappear or the alternative is collapsed. A search
+or failed retry does not replace the confirmed choice or test provider access.
 Unsupported recognition is distinct from a recognised item that cannot be found.
 **Choose the saved key yourself…** is the collapsed manual alternative; opening
 it does not search or select a key.
 
-The shared saved-key picker shows its location, **Choose Keychain…**, optional
+The shared saved-key picker shows its location, **Choose another Keychain…**, optional
 **Advanced search options**, then **Search saved keys** and results. Service and
 Account filters match exact saved-item attributes, not the connection name or
 API address; leave them blank when unknown. Advanced also permits a full path.
@@ -143,6 +148,14 @@ Keychain or search list. Selection does not search, create a Keychain or grant
 secret access; existing supported-path/ownership checks remain authoritative.
 Cancelling leaves the prior search and confirmed choice intact. Changed options
 invalidate results and require an explicit new search.
+The initial default location is a search target, resolved only on Search; it does
+not establish availability or access. Choosing another file is optional when the
+key is in that default location. Step 1 retains a chosen search path while its
+manual alternative is collapsed/reopened in the same guide; that browsing path
+is not added to saved drafts or shared with an outgoing connection's picker.
+Manual results keep Service and Account visible to distinguish items. Service is
+the label saved by the app/service; Account identifies its saved entry and need
+not be a sign-in account or email.
 
 Search uses one supported default user Keychain or the explicit selected file,
 never a silent fallback or all Keychains. Results identify the scope and expose
@@ -162,7 +175,10 @@ unlock. Existing items are never updated/deleted. Data Protection/iCloud-only
 items are unsupported. File-backed Security/ACL SDK deprecation diagnostics are
 an intentional compatibility cost and are not suppressed.
 
-**Next** validates one step. **Back** preserves current choices; final review
+On Step 1, **Next** stays disabled until a valid Codex key choice is confirmed;
+finding a suggestion or listing results is insufficient. Its hint explains the
+requirement. **Next** still validates the step before advancing, and later steps
+retain their existing validation. **Back** preserves current choices; final review
 shows original/project key roles, complete API prefix, default and save location.
 **Save setup** reaches **Setup saved — ready to start** without Start, activation,
 Codex restart or project routing On. Saving a connection/default requires fresh

@@ -83,16 +83,17 @@ not execute the helper, test a destination, or change desktop authentication.
    named connections, key references and project assignments. Key values stay in
    macOS Keychain. Most people can use the private default location; choose another
    private folder for separate setups or local configuration organisation.
-2. At **The key Codex already uses**, choose **Find the saved key Codex uses** and
-   deliberately **Use this key for Codex's connection**, or find and confirm the
+2. At **Identify Codex's current API key**, choose **Find Codex's key automatically** and
+   deliberately **Confirm this is Codex's key**, or find and confirm the
    correct saved item manually. This key verifies the requests Codex already
    sends. It is separate from the key used for outgoing project requests; using
    the same key for both is an explicit choice. A suggestion does not confirm it.
+   **Next** stays disabled until a valid choice is confirmed, with a nearby hint.
 3. At **Name and address**, fill the initially empty **Connection
    name** and **API address**. A connection is a recognizable name plus the provider's
    HTTPS address and key; this does not sign up for a provider. Preserve the full
    API prefix, such as `/v1`, using ASCII/punycode hostnames.
-4. Choose **Use a saved key** or **Paste an API key**. Saved mode offers **Find
+4. Choose **Use a saved key** or **Paste an API key**. Saved mode offers **Search
    saved keys** and requires **Use this key for this connection**. You can also choose
    **Use Codex's confirmed key for [connection name]**. Paste mode shows a concealed
    **API key** field directly under the method choices; it creates an item only
@@ -118,11 +119,14 @@ it. Saving or readiness does not establish key access, provider acceptance or bi
 
 ### Saved-key search and exceptional locations
 
-**Find saved keys** queries one supported default user Keychain, even if the native
-global search list also contains System Keychain. The UI shows the actual completed
-scope. **Advanced search options** has **Service filter (optional)**, **Account
-filter (optional)** and **Other Keychain location (optional)**. These identify a
-Keychain item; they are separate from your connection's name and API address.
+**Search saved keys** queries one supported default user Keychain unless another
+supported file is explicitly chosen, even if the global search list also contains
+System Keychain. The visible search location is the intended target; the completed
+query shows its resolved scope. **Choose another Keychain…** changes that target
+without searching. **Advanced search options** has **Keychain Service filter
+(optional)**, **Keychain Account filter (optional)** and **Keychain file path
+(optional)**. Service/Account filters match exact saved-item attributes; leave
+them blank when unknown. They are separate from your connection's name and API address.
 An exact supported user-owned path does not change the default or search list.
 An unsupported/denied requested scope fails the whole search; results are not
 silently collected from other locations. Omitted unusable service/account rows
@@ -270,7 +274,7 @@ when adapting it for a human walkthrough:
    that reference without executing its command. Neither a home override nor a
    private Codex folder isolates macOS Keychain. **Find Codex's key automatically**
    must find only that item; confirmation is a separate action. For manual review,
-   expand **Choose the saved key yourself…**, use **Choose Keychain…** for that exact
+   expand **Choose the saved key yourself…**, use **Choose another Keychain…** for that exact
    owned file, then **Search saved keys**. Optional Service/Account filters and
    direct path entry precede Search in **Advanced search options**. Blank filters
    include any saved item in that file; they do not broaden the Keychain scope.
@@ -278,6 +282,13 @@ when adapting it for a human walkthrough:
    Do not place walkthrough keys in the normal default Keychain. A retained
    human-review copy may have its manual location prepared through the native
    chooser, with the alternative then collapsed and no search/confirmation.
+   The selected search location survives that collapse within the same guide;
+   it is not a persisted draft preference. Recheck the owned scope before any
+   manual search. An empty path would resolve the normal user's default Keychain,
+   which is not an isolated test scope. Step 1's **Next** stays disabled until an
+   exact key choice is confirmed. Automatic **Key details** is optional; manual
+   rows retain Service/Account identifiers. Confirmation is local selection,
+   not key access or a provider response.
    Record that preparation as operator assistance, not independent user success.
 7. Complete the guide to ready, without Start/activation. Repeat Finish later and
    relaunch using the same disposable home, requiring pasted-key re-entry. Reopen
