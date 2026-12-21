@@ -169,6 +169,11 @@ enum AccountSetupStep: Equatable {
         }
     }
     var secret = AccountSecretEntry()
+    var confirmedCodexKey: CredentialReference? {
+        guard form.incomingConfirmed, let reference = form.incomingSelection,
+              AccountSetupForm.validReference(reference) else { return nil }
+        return reference
+    }
     private(set) var step: AccountSetupStep
     private var keyMethods: [String: SetupDraft.KeyMethod] = [:]
     var steps: [AccountSetupStep] {
@@ -318,7 +323,7 @@ enum AccountSetupStep: Equatable {
     private func validate(_ candidate: AccountSetupStep) throws {
         switch candidate {
         case .codexKey:
-            guard form.incomingConfirmed, let reference = form.incomingSelection, AccountSetupForm.validReference(reference) else { throw AccountFormError.incoming }
+            guard confirmedCodexKey != nil else { throw AccountFormError.incoming }
         case let .accountDetails(id):
             guard let account = form.accounts.first(where: { $0.id == id }) else { throw AccountFormError.name }
             try form.validateDetails(account)

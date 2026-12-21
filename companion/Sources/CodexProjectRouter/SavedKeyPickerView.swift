@@ -10,6 +10,11 @@ import Security
     let role: Role
     var title: String? = "Saved API keys"
     @Binding var location: String
+    var selectedReference: CredentialReference? = nil
+    var showsCodexConfirmation = false
+    var confirmationRevision = 0
+    var onConfirmationFocused: () -> Void = {}
+    var onConfirmedRowVisibilityChange: (Bool) -> Void = { _ in }
     let onChoose: (CredentialReference) -> Void
     static let savedItemExplanation = "Service is the label saved by the app or service. Account identifies the entry within it; it is not necessarily your sign-in account or email."
     @State private var advanced = false
@@ -75,8 +80,12 @@ import Security
                 ForEach(Array(references.enumerated()), id: \.element) { index, reference in
                     VStack(alignment: .leading, spacing: 5) {
                         SavedKeyDetails(reference: reference)
-                        Button(chooseTitle) { onChoose(reference) }
+                        Button(isConfirmed(reference) ? "Confirmed" : chooseTitle) { onChoose(reference) }
                             .accessibilityIdentifier("keychain-use-\(index)")
+                            .disabled(isConfirmed(reference))
+                        if showsCodexConfirmation, isConfirmed(reference) {
+                            CodexKeyConfirmationView(revision: confirmationRevision, onFocus: onConfirmationFocused)
+                        }
                     }.padding(10).frame(maxWidth: .infinity, alignment: .leading)
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
                 }
@@ -84,15 +93,23 @@ import Security
             .onChange(of: feedbackVersion) { _, _ in
                 proxy.scrollTo("keychain-feedback", anchor: .bottom)
             }
+            .onChange(of: confirmationRevision) { _, revision in
+                if revision > 0, showsCodexConfirmation { proxy.scrollTo("codex-key-confirmation", anchor: .bottom) }
+            }
         }
-        .onAppear { active = true }
-        .onDisappear { active = false; generation += 1 }
+        .onAppear { active = true; onConfirmedRowVisibilityChange(hasConfirmedRow) }
+        .onDisappear { active = false; generation += 1; onConfirmedRowVisibilityChange(false) }
+        .onChange(of: hasConfirmedRow) { _, visible in onConfirmedRowVisibilityChange(visible) }
         .onChange(of: role) { _, _ in invalidate() }
         .onChange(of: setup.preview?.context) { _, _ in invalidate() }
         .onChange(of: service) { _, _ in invalidate() }
         .onChange(of: account) { _, _ in invalidate() }
         .onChange(of: location) { _, _ in invalidate() }
     }
+    private func isConfirmed(_ reference: CredentialReference) -> Bool {
+        role == .codexConnection && reference == selectedReference
+    }
+    private var hasConfirmedRow: Bool { references.contains(where: isConfirmed) }
     private var chooseTitle: String {
         switch role {
         case .codexConnection: return "Confirm this is Codex's key"
@@ -180,12 +197,25 @@ struct SavedKeyDetails: View {
     }
 }
 
+struct CodexKeyConfirmationView: View {
+    let revision: Int
+    var onFocus: (() -> Void)? = nil
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "checkmark.circle").font(.title3).accessibilityHidden(true)
+            SetupFeedbackText(message: "Key confirmed for Codex's connection.", identifier: "codex-key-confirmation",
+                              revision: revision, emphasized: true, onFocus: onFocus)
+        }.id("codex-key-confirmation")
+    }
+}
+
 /// Selectable native feedback gives keyboard users and VoiceOver the same new outcome.
 @MainActor struct SetupFeedbackText: NSViewRepresentable {
     let message: String
     let identifier: String
     let revision: Int
     let emphasized: Bool
+    var onFocus: (() -> Void)? = nil
     func makeCoordinator() -> Coordinator { Coordinator() }
     func makeNSView(context: Context) -> NSTextField {
         let field = NSTextField(wrappingLabelWithString: message)
@@ -203,10 +233,13 @@ struct SavedKeyDetails: View {
         let needsFocus = revision > 0 && context.coordinator.revision != revision
         context.coordinator.revision = revision
         guard needsFocus else { return }
+        let onFocus = onFocus
         DispatchQueue.main.async { [weak field, weak coordinator = context.coordinator] in
             guard let field, field.stringValue == message, coordinator?.revision == revision, let window = field.window else { return }
-            window.makeFirstResponder(field)
-            field.selectText(nil)
+            if window.makeFirstResponder(field) {
+                field.selectText(nil)
+                onFocus?()
+            }
             NSAccessibility.post(element: field, notification: .announcementRequested,
                 userInfo: [.announcement: message, .priority: NSAccessibilityPriorityLevel.high.rawValue])
         }

@@ -27,6 +27,29 @@ import CompanionCore
         } else { flow.form.accounts[0].credential = outgoing }
         try flow.next(); flow.confirmDefault(id); try flow.next()
     }
+    func testConfirmedCodexKeyPredicateRetainsIndependentFlowAndSaveGuards() throws {
+        let flow = AccountSetupFlow(preview: preview(), intent: .add)
+        try ready(flow)
+        while flow.step != .codexKey { flow.back() }
+        XCTAssertEqual(flow.confirmedCodexKey, incoming)
+        let malformed = CredentialReference(keychainPath: "relative.keychain", service: "desktop", account: "original")
+        for reference in [nil, malformed, incoming] as [CredentialReference?] {
+            flow.form.incomingSelection = reference
+            flow.form.incomingConfirmed = reference != incoming
+            flow.form.defaultSelection = flow.form.accounts[0].id
+            XCTAssertNil(flow.confirmedCodexKey)
+            XCTAssertThrowsError(try flow.next()); XCTAssertEqual(flow.step, .codexKey)
+            var entry = AccountSecretEntry()
+            XCTAssertThrowsError(try flow.form.prepareSave(entry: &entry))
+        }
+        flow.confirmCodexKey(incoming); flow.confirmDefault(flow.form.accounts[0].id)
+        XCTAssertEqual(flow.confirmedCodexKey, incoming)
+        var entry = AccountSecretEntry()
+        XCTAssertNoThrow(try flow.form.prepareSave(entry: &entry))
+        try flow.next()
+        XCTAssertEqual(flow.step, .accountDetails(flow.form.accounts[0].id))
+    }
+
     func testNewKeyDraftRetainsCustomLocationWithEmptySecretOnResume() throws {
         let source = preview()
         let flow = AccountSetupFlow(preview: source, intent: .add)
@@ -179,6 +202,7 @@ import CompanionCore
             }
             let resumed = AccountSetupFlow(preview: fresh, intent: .add); try resumed.restore(draft, against: fresh)
             XCTAssertEqual(resumed.step, .codexKey); XCTAssertFalse(resumed.form.incomingConfirmed)
+            XCTAssertNil(resumed.confirmedCodexKey)
             XCTAssertEqual(resumed.form.defaultSelection, ""); XCTAssertEqual(resumed.form.accounts[0].displayName, "Work")
             XCTAssertThrowsError(try resumed.form.change())
         }

@@ -345,6 +345,151 @@ import Darwin
         }
     }
 
+    func testCodexNextRequiresConfirmedReferenceForButtonAndDefaultAction() async throws {
+        for automatic in [true, false] {
+            try await withGuide(firstSetup: true, recognizedHint: true) { host, flow, native, _, _ in
+                @MainActor func assertBlocked() async throws {
+                    let next = try XCTUnwrap(host.find("setup-next"))
+                    XCTAssertFalse(next.isAccessibilityEnabled())
+                    XCTAssertTrue(host.text.contains("Confirm Codex's key to continue."))
+                    _ = next.accessibilityPerformPress()
+                    try host.pressKey("\r", keyCode: 36, in: host.window); await host.settle()
+                    XCTAssertEqual(flow.step, .codexKey)
+                    XCTAssertNil(flow.confirmedCodexKey)
+                }
+                try await assertBlocked()
+                native.rows = [[kSecAttrService as String: "Desktop", kSecAttrAccount as String: "Original"]]
+                if automatic {
+                    try host.press("codex-find-key"); await self.waitFor("Suggested key found", host: host)
+                } else {
+                    try host.press("codex-manual-choice"); await host.settle()
+                    try host.press("keychain-lookup"); await self.waitFor("1 saved key found", host: host)
+                }
+                try await assertBlocked()
+                try host.press(automatic ? "codex-confirm-suggestion" : "keychain-use-0"); await host.settle()
+                XCTAssertTrue(try XCTUnwrap(host.find("setup-next")).isAccessibilityEnabled())
+                XCTAssertFalse(host.text.contains("Confirm Codex's key to continue."))
+                try host.press("setup-next"); await host.settle()
+                XCTAssertEqual(flow.step, .accountDetails(flow.form.accounts[0].id))
+                try host.press("setup-back"); await host.settle()
+                _ = try self.singleConfirmation(host)
+                XCTAssertTrue(try XCTUnwrap(host.find("setup-next")).isAccessibilityEnabled())
+                let draft = try flow.makeDraft(id: UUID()), source = flow.form.preview
+                flow.form.incomingConfirmed = false; await host.settle()
+                try flow.restore(draft, against: source); await host.settle()
+                _ = try self.singleConfirmation(host)
+                XCTAssertTrue(try XCTUnwrap(host.find("setup-next")).isAccessibilityEnabled())
+                var changed = source; changed.configurationRevision = String(repeating: "b", count: 64)
+                try flow.restore(draft, against: changed); await host.settle()
+                try await assertBlocked()
+            }
+        }
+    }
+
+    func testAutomaticDetailsAreOptionalAndConfirmationFollowsItsAction() async throws {
+        try await withGuide(firstSetup: true, recognizedHint: true) { host, flow, native, _, _ in
+            native.rows = [[kSecAttrService as String: "Desktop", kSecAttrAccount as String: "Original"]]
+            try host.press("codex-find-key"); await self.waitFor("Suggested key found", host: host)
+            XCTAssertFalse(host.text.contains("Service: Desktop"))
+            let queries = native.queries
+            try host.press("codex-key-details"); await host.settle()
+            XCTAssertTrue(host.text.contains("Service: Desktop\nAccount: Original"))
+            XCTAssertTrue(host.text.contains("it is not necessarily your sign-in account or email"))
+            XCTAssertEqual(native.queries, queries); XCTAssertFalse(flow.form.incomingConfirmed)
+            try host.press("codex-confirm-suggestion"); await host.settle()
+            let status = try self.singleConfirmation(host), action = try XCTUnwrap(host.find("codex-confirm-suggestion"))
+            XCTAssertLessThanOrEqual(status.accessibilityFrame().maxY, action.accessibilityFrame().minY + 1)
+            XCTAssertFalse(action.isAccessibilityEnabled())
+            try self.assertFeedbackFocused("codex-key-confirmation", host: host)
+            XCTAssertNil(flow.form.accounts[0].credential); XCTAssertTrue(flow.form.defaultSelection.isEmpty)
+        }
+    }
+
+    func testManualConfirmationHasOneVisibleOwnerAcrossResultChanges() async throws {
+        try await withGuide(firstSetup: true) { host, flow, native, _, _ in
+            try host.press("codex-manual-choice"); await host.settle()
+            native.rows = [[kSecAttrService as String: "Desktop", kSecAttrAccount as String: "Original"]]
+            try host.press("keychain-lookup"); await self.waitFor("1 saved key found", host: host)
+            try host.press("keychain-use-0"); await host.settle()
+            let selected = flow.form.incomingSelection
+            let status = try self.singleConfirmation(host), action = try XCTUnwrap(host.find("keychain-use-0"))
+            XCTAssertLessThanOrEqual(status.accessibilityFrame().maxY, action.accessibilityFrame().minY + 1)
+            XCTAssertFalse(action.isAccessibilityEnabled())
+            try self.assertFeedbackFocused("codex-key-confirmation", host: host)
+            try host.press("codex-manual-choice"); await host.settle()
+            _ = try self.singleConfirmation(host)
+            try host.press("codex-manual-choice"); await host.settle()
+            _ = try self.singleConfirmation(host)
+            try host.press("keychain-lookup"); await self.waitFor("1 saved key found", host: host)
+            _ = try self.singleConfirmation(host)
+            try host.press("keychain-search-options"); await host.settle()
+            try self.edit(host.find("keychain-service-filter"), value: "Other", host: host)
+            await host.settle(); let editor = host.window.firstResponder
+            _ = try self.singleConfirmation(host)
+            await host.settle(); XCTAssertTrue(host.window.firstResponder === editor)
+            XCTAssertEqual(flow.form.incomingSelection, selected)
+            XCTAssertNil(host.find("keychain-use-0"))
+            XCTAssertTrue(try XCTUnwrap(host.find("setup-next")).isAccessibilityEnabled())
+            try host.press("codex-confirmed-key-details"); await host.settle()
+            XCTAssertTrue(host.text.contains("Service: Desktop\nAccount: Original"))
+        }
+    }
+
+    func testNewSuggestionDoesNotReplaceConfirmedIdentity() async throws {
+        try await withGuide(firstSetup: true, recognizedHint: true) { host, flow, native, _, _ in
+            native.rows = [[kSecAttrService as String: "Desktop", kSecAttrAccount as String: "Original"]]
+            try host.press("codex-find-key"); await self.waitFor("Suggested key found", host: host)
+            try host.press("codex-key-details"); await host.settle()
+            try host.press("codex-confirm-suggestion"); await host.settle()
+            let original = flow.form.incomingSelection
+            native.rows = [[kSecAttrService as String: "Desktop", kSecAttrAccount as String: "Original"]]
+            native.defaultFailure = .nativeStatus(errSecNoDefaultKeychain)
+            try host.press("codex-find-key"); await self.waitFor("No default Keychain", host: host)
+            XCTAssertEqual(flow.form.incomingSelection, original); _ = try self.singleConfirmation(host)
+            XCTAssertTrue(try XCTUnwrap(host.find("setup-next")).isAccessibilityEnabled())
+            native.defaultFailure = nil
+            native.rows = []
+            try host.press("codex-find-key"); await self.waitFor("No matching saved key", host: host)
+            XCTAssertEqual(flow.form.incomingSelection, original); _ = try self.singleConfirmation(host)
+            native.rows = [[kSecAttrService as String: "Desktop", kSecAttrAccount as String: "Original"]]
+            native.defaultPath = "/synthetic/other.keychain-db"
+            try host.press("codex-find-key"); await self.waitFor("Suggested key found", host: host)
+            XCTAssertFalse(host.text.contains("Service: Desktop"), "Each new candidate starts with its details collapsed")
+            XCTAssertTrue(try XCTUnwrap(host.find("codex-confirm-suggestion")).isAccessibilityEnabled())
+            XCTAssertEqual(flow.form.incomingSelection, original); _ = try self.singleConfirmation(host)
+            try host.press("codex-confirm-suggestion"); await host.settle()
+            XCTAssertEqual(flow.form.incomingSelection?.keychainPath, "/synthetic/other.keychain-db")
+            try host.press("codex-find-key"); await self.waitFor("Suggested key found", host: host)
+            XCTAssertFalse(try XCTUnwrap(host.find("codex-confirm-suggestion")).isAccessibilityEnabled())
+            let replacement = flow.form.incomingSelection
+            try host.press("codex-manual-choice"); await host.settle()
+            native.rows = [[kSecAttrService as String: "Other", kSecAttrAccount as String: "Candidate"]]
+            try host.press("keychain-lookup"); await self.waitFor("1 saved key found", host: host)
+            XCTAssertEqual(flow.form.incomingSelection, replacement); _ = try self.singleConfirmation(host)
+            try host.press("keychain-use-0"); await host.settle()
+            XCTAssertEqual(flow.form.incomingSelection?.service, "Other")
+            XCTAssertEqual(flow.form.incomingSelection?.account, "Candidate")
+            _ = try self.singleConfirmation(host)
+        }
+    }
+
+    func testLateAutomaticCandidateCannotApplyAfterNavigation() async throws {
+        try await withGuide(firstSetup: true, recognizedHint: true) { host, flow, native, _, _ in
+            let original = CredentialReference(keychainPath: "/synthetic/confirmed.keychain-db", service: "Desktop", account: "Original")
+            flow.confirmCodexKey(original); await host.settle()
+            native.rows = [[kSecAttrService as String: "Desktop", kSecAttrAccount as String: "Original"]]
+            let entered = self.expectation(description: "Held automatic candidate"), gate = DispatchSemaphore(value: 0)
+            native.entered = { entered.fulfill() }; native.gate = gate
+            try host.press("codex-find-key"); await self.fulfillment(of: [entered], timeout: 3)
+            try host.press("setup-next"); await host.settle()
+            gate.signal(); native.gate = nil; native.entered = nil
+            await host.settle(); await host.settle()
+            XCTAssertEqual(flow.step, .accountDetails(flow.form.accounts[0].id))
+            XCTAssertEqual(flow.form.incomingSelection, original)
+            XCTAssertNil(host.find("codex-confirm-suggestion")); XCTAssertNil(host.find("codex-key-confirmation"))
+        }
+    }
+
     func testPauseGuidanceIsBesideActionAndPauseClearsPastedValue() async throws {
         try await withGuide { host, flow, _, _, actions in
             host.window.setContentSize(NSSize(width: 600, height: 560)); await host.settle()
@@ -800,6 +945,13 @@ import Darwin
         let field = try XCTUnwrap(item.object as? NSTextField ?? (item.object as? NSCell)?.controlView as? NSTextField)
         XCTAssertTrue(host.window.firstResponder === field || (field.currentEditor() != nil && host.window.firstResponder === field.currentEditor()), "Feedback must receive native keyboard focus")
     }
+    private func singleConfirmation(_ host: NativeProjectHost) throws -> NativeAXElement {
+        let elements = host.matches("codex-key-confirmation")
+        let fields = elements.compactMap { $0.object as? NSTextField ?? ($0.object as? NSCell)?.controlView as? NSTextField }
+        XCTAssertEqual(Set(fields.map(ObjectIdentifier.init)).count, 1, "Only one confirmation message may be presented")
+        XCTAssertTrue(host.text.contains("Key confirmed for Codex's connection."))
+        return try XCTUnwrap(elements.first)
+    }
     private func assertVisible(_ item: NativeAXElement, identifier: String, host: NativeProjectHost) throws {
         let content = try XCTUnwrap(host.window.contentView)
         func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
@@ -1025,6 +1177,7 @@ private final class AccountMetadataSecurity: KeychainSecurity {
     var rows: [[String: Any]] = [], failure: KeychainError?, gate: DispatchSemaphore?, entered: (() -> Void)?
     var lastQuery: [String: Any]?, creates = 0, queries = 0
     var lastPath: String?, defaultFailure: KeychainError?
+    var defaultPath = "/synthetic/items.keychain-db"
     var defaultGate: DispatchSemaphore?, defaultEntered: (() -> Void)?, defaultDiscoveries = 0
     func searchListPaths() throws -> [String] { ["/synthetic/items.keychain-db"] }
     func defaultKeychainPath() throws -> String {
@@ -1033,7 +1186,7 @@ private final class AccountMetadataSecurity: KeychainSecurity {
         defaultEntered?()
         if let held, held.wait(timeout: .now() + 10) != .success { throw KeychainError.nativeStatus(errSecUserCanceled) }
         if let error { throw error }
-        return "/synthetic/items.keychain-db"
+        return defaultPath
     }
     func metadata(keychainPath: String, query: [String: Any]) throws -> [[String: Any]] {
         lastQuery = query; lastPath = keychainPath; queries += 1

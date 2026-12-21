@@ -42,6 +42,12 @@ struct AccountSetupPresentation {
     @State private var manualCodexKeyExpanded = false
     @State private var manualCodexKeySearchLocation = ""
     @State private var accountKeySearchLocation = ""
+    private enum ConfirmationOrigin { case automatic, manual, summary }
+    @State private var confirmationOrigin: ConfirmationOrigin = .summary
+    @State private var confirmationRevision = 0
+    @State private var confirmationFocusRevision = 0
+    @State private var manualConfirmedRowVisible = false
+    @State private var suggestedKeyDetailsExpanded = false
     @State private var generation = 0
     @State private var active = false
     @State private var keyLocation = ""
@@ -99,6 +105,9 @@ struct AccountSetupPresentation {
                         suggestionFeedbackRevision += 1
                     }
                 }
+                .onChange(of: confirmationRevision) { _, _ in
+                    proxy.scrollTo("codex-key-confirmation", anchor: .bottom)
+                }
             }
             footer
         }
@@ -108,15 +117,17 @@ struct AccountSetupPresentation {
         .onAppear { active = true }
         .onDisappear { active = false; generation += 1; flow.clearSecret() }
         .onChange(of: flow.step) { _, _ in
-            generation += 1; suggestionBusy = false; suggestion = nil; suggestionFeedback = nil; suggestionError = nil
+            resetCodexKeyPresentation()
             keyLocationBusy = false; keyLocationError = nil; localError = nil; invalidField = nil
             accountKeySearchLocation = ""
             if case .accountDetails = flow.step { focusedField = .name } else { focusedField = nil }
         }
         .onChange(of: ObjectIdentifier(flow)) { _, _ in
+            resetCodexKeyPresentation(); manualCodexKeyExpanded = false
             manualCodexKeySearchLocation = ""; accountKeySearchLocation = ""
         }
         .onChange(of: setup.preview?.context) { _, _ in
+            resetCodexKeyPresentation(); manualCodexKeyExpanded = false
             manualCodexKeySearchLocation = ""; accountKeySearchLocation = ""
         }
         .onChange(of: parentError) { _, error in
@@ -165,26 +176,40 @@ struct AccountSetupPresentation {
                 }
             }
             if let suggestion {
-                SavedKeyDetails(reference: suggestion)
-                Button("Confirm this is Codex's key") {
-                    generation += 1; suggestionError = nil; flow.confirmCodexKey(suggestion); suggestionFeedback = "Key confirmed for Codex's connection."
-                }.accessibilityIdentifier("codex-confirm-suggestion")
-            }
-            if flow.form.incomingConfirmed, let reference = flow.form.incomingSelection {
-                Text("Confirmed for Codex's connection").font(.headline).textSelection(.enabled)
-                SavedKeyDetails(reference: reference)
+                DisclosureGroup(isExpanded: $suggestedKeyDetailsExpanded) {
+                    SavedKeyDetails(reference: suggestion)
+                    Text(SavedKeyPickerView.savedItemExplanation).font(.callout).textSelection(.enabled)
+                } label: {
+                    Text("Key details").accessibilityIdentifier("codex-key-details")
+                }
+                Button(flow.confirmedCodexKey == suggestion ? "Confirmed" : "Confirm this is Codex's key") {
+                    confirmCodexKey(suggestion, origin: .automatic)
+                }.accessibilityIdentifier("codex-confirm-suggestion").disabled(flow.confirmedCodexKey == suggestion)
+                if automaticOwnsConfirmation { codexKeyConfirmation }
             }
             DisclosureGroup(isExpanded: $manualCodexKeyExpanded) {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Choose the saved item that matches the API key configured in Codex. This does not choose a connection for your projects.")
                         .font(.callout).textSelection(.enabled)
-                    SavedKeyPickerView(setup: setup, role: .codexConnection, title: nil, location: $manualCodexKeySearchLocation) { reference in
-                        generation += 1; suggestion = nil; suggestionBusy = false; suggestionError = nil
-                        flow.confirmCodexKey(reference); suggestionFeedback = "Key confirmed for Codex's connection."
+                    SavedKeyPickerView(setup: setup, role: .codexConnection, title: nil, location: $manualCodexKeySearchLocation,
+                        selectedReference: flow.confirmedCodexKey, showsCodexConfirmation: manualOwnsConfirmation,
+                        confirmationRevision: confirmationFocusRevision, onConfirmationFocused: { confirmationFocusRevision = 0 },
+                        onConfirmedRowVisibilityChange: { manualConfirmedRowVisible = $0 }) { reference in
+                        suggestion = nil; suggestionFeedback = nil
+                        confirmCodexKey(reference, origin: .manual)
                     }.id("codex-key-picker")
                 }.padding(.top, 8)
             } label: {
                 Text("Choose the saved key yourself…").accessibilityIdentifier("codex-manual-choice")
+            }
+            if let reference = flow.confirmedCodexKey, !automaticOwnsConfirmation, !manualOwnsConfirmation {
+                codexKeyConfirmation
+                DisclosureGroup {
+                    SavedKeyDetails(reference: reference)
+                    Text(SavedKeyPickerView.savedItemExplanation).font(.callout).textSelection(.enabled)
+                } label: {
+                    Text("Confirmed key details").accessibilityIdentifier("codex-confirmed-key-details")
+                }
             }
             VStack(alignment: .leading, spacing: 5) {
                 Text("Codex not set up yet?").font(.headline).textSelection(.enabled)
@@ -193,6 +218,27 @@ struct AccountSetupPresentation {
             }
 
         }
+    }
+    private var manualOwnsConfirmation: Bool {
+        confirmationOrigin == .manual && manualCodexKeyExpanded && manualConfirmedRowVisible && flow.confirmedCodexKey != nil
+    }
+    private var automaticOwnsConfirmation: Bool {
+        guard let reference = flow.confirmedCodexKey else { return false }
+        return suggestion == reference && !manualOwnsConfirmation
+    }
+    private var codexKeyConfirmation: some View {
+        CodexKeyConfirmationView(revision: confirmationFocusRevision, onFocus: { confirmationFocusRevision = 0 })
+    }
+    private func confirmCodexKey(_ reference: CredentialReference, origin: ConfirmationOrigin) {
+        generation += 1; suggestionBusy = false; suggestionError = nil
+        flow.confirmCodexKey(reference); confirmationOrigin = origin
+        localError = nil; invalidField = nil
+        confirmationRevision += 1; confirmationFocusRevision = confirmationRevision
+    }
+    private func resetCodexKeyPresentation() {
+        generation += 1; suggestionBusy = false; suggestion = nil; suggestionFeedback = nil; suggestionError = nil
+        confirmationOrigin = .summary; confirmationFocusRevision = 0
+        manualConfirmedRowVisible = false; suggestedKeyDetailsExpanded = false
     }
     private func detailsStep(_ id: String) -> some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -355,6 +401,10 @@ struct AccountSetupPresentation {
                         .font(.caption).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
                 }
             }
+            if setup.state == .ready, flow.step == .codexKey, flow.confirmedCodexKey == nil {
+                Text("Confirm Codex's key to continue.").font(.callout).textSelection(.enabled)
+                    .accessibilityIdentifier("codex-key-next-guidance")
+            }
             HStack {
                 Button(setup.state == .saved ? "Done" : "Close") { flow.clearSecret(); onClose() }
                     .keyboardShortcut(.cancelAction).disabled(!setup.canDismiss)
@@ -376,6 +426,7 @@ struct AccountSetupPresentation {
                         Button("Next") { next() }
                             .keyboardShortcut(flow.step == .defaultAccount && flow.form.defaultAccounts.count == 1 && flow.form.defaultSelection.isEmpty ? nil : .defaultAction)
                             .accessibilityIdentifier("setup-next").buttonStyle(.borderedProminent)
+                            .disabled(flow.step == .codexKey && flow.confirmedCodexKey == nil)
                     }
                 }
             }
@@ -439,6 +490,7 @@ struct AccountSetupPresentation {
     private func findCodexKey() {
         generation += 1
         let request = generation, context = setup.preview?.context
+        suggestedKeyDetailsExpanded = false; confirmationFocusRevision = 0
         suggestionBusy = true; suggestion = nil; suggestionError = nil; suggestionFeedback = "Checking the saved connection…"
         Task {
             do {
