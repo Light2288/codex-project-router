@@ -4,11 +4,11 @@
 
 **Updated:** 2026-12-15
 
-**Current status:** Implementation and final ordered verification passed locally,
-including the rebuilt signed app and package checks. The sole sequential final
-review and isolated reopened-app closeout are pending, as scheduled in the plan.
-No push or merge has occurred. Failed checkpoints below are historical and
-explicitly qualified.
+**Current status:** Completed locally. The final ordered checks and both sequential
+review stages passed. The rebuilt signed isolated app is open on unconfirmed
+Step 1 with Next disabled for human review. No push or merge has occurred.
+Failed checkpoints below are historical and explicitly qualified; human
+acceptance, physical Tab/Space and real-provider success are not inferred.
 
 ## Scope and approval evidence
 
@@ -149,10 +149,71 @@ isolate Keychain. The documented owned explicit scope and sandbox deny real
 Codex/router/checkout state and outbound network. Do not retrieve real secrets,
 force-terminate an app or bypass recovery to prepare the review.
 
-Final sequential specification/quality review and the fresh isolated Step 1
-launch are pending. There is no final-review or reopened-app success claim yet.
-Private command logs, ownership manifests and native captures stay outside Git.
-The temporary display-awake assertion ends with verification/review preparation.
+The sole integrated final gate passed specification review (`gpt-6-luna`) before
+quality review (`gpt-6.1-sol`) on identical frozen package bytes:
+
+- GATE_RUN_ID: `8f3248db-4050-4e66-949d-005fccb781bc`
+- REVIEWED_STATE_ID: `7571dceece71dbdbde2cff8f26e9223fa03f263c-604edd22-e824-4864-ac9d-292a547a6a58`
+- PACKAGE_SHA256: `ec5e694e395cd3388faea7928c9f1c436a413b116fe97ee74918cc800865d0de`
+
+Both reviewers recomputed and echoed the identities. Quality independently
+inspected the source/diff and retained images and returned **findings NONE**.
+No fix pass, targeted follow-up or duplicate final review was needed. Their
+test/build assessment uses reported evidence; they did not rerun suites or
+interact with the app/fixtures. Pending human comprehension, deferred physical
+keyboard checks, unrequested listening, real-key/provider behavior, skipped
+privilege coverage and the explicitly deferred wider release direction remain
+limits, not passing judgments.
+
+After the gate, the owned Keychain root/file identities and live cleanup helper
+were revalidated. A metadata-only query confirmed the exact public fixture item
+without retrieving its value. A fresh canonical owner-only Caches home and
+separately allocated copied bundle preserve the previous review home/draft and
+binary. The new copy matches the verified executable hash and passes strict
+codesign. Its installed Node 24 discovery link, synthetic provider and Seatbelt
+deny policy follow the documented repeat procedure.
+
+The retained supervisor registers the exact child as a dependent of both its own
+fixture and the original Keychain owner before native-window observation. Native
+observation, process executable and lsof verified the new exact child, isolated
+instance lock, no normal-home lock, unchanged provider and empty saved selection.
+Through ordinary UI, the operator entered Step 1, chose only the owned file in
+the native chooser, collapsed/reopened to verify the retained path, and left the
+manual alternative collapsed. This is **operator assistance**, not independent
+user success. The observed signed screen has Next disabled and no candidate or
+confirmation. No app Search, automatic lookup, final Save, Start, activation or
+provider request occurred in this retained child.
+
+These post-gate operations change only disposable fixture presentation and
+closeout documentation. The reviewed product source tree and executable are
+unchanged. Private command logs, gate reports, ownership manifests and native
+captures remain outside Git with the retained fixture; the original owned
+Keychain helper stays alive until its dependent review child exits safely.
+The temporary display-awake assertion ends at closeout without changing macOS
+settings. Later cleanup must use the recorded ownership and guarded Quit flow.
+
+## Execution decisions and remaining limits
+
+- Extra chooser diagnostics and explicit foreground activation address an
+  inherited test-environment failure; their risks are test-log noise and focus
+  disruption, not a product or credential-policy change.
+- Acknowledging a fresh confirmation's native focus request prevents a moved old
+  status from stealing the editor. Focus timing remains something human keyboard
+  review can assess; physical Tab/Space is still deferred.
+- Fresh-frame/pixel-stability capture polling preserves strict containment and
+  settled-image evidence. It does not claim that transient animation itself was
+  evaluated by a person.
+- The plan's Task 3 final gate is the enclosing broad review seat. Last-task
+  bookkeeping follows fixture closeout; no second generic gate was added.
+- The parent accepted each review limit: human comprehension and later provider
+  behavior need their own observation; explicit keyboard/listening boundaries
+  stay in force; the privilege skip stays unproven; broader capabilities remain
+  deferred. Wrong-build/isolation uncertainty was resolved by the post-gate
+  process/home/hash checks above before delivery.
+
+No new minor code finding was returned. Previously recorded unrelated minors
+remain outside this increment. The existing human review resumes on Step 1 only
+when the user is ready; answering a question does not advance the screen.
 
 **Execution endpoint:** Finish the approved checks and sole final review, safely
 reopen isolated unconfirmed Step 1, report evidence/limits, then stop for the

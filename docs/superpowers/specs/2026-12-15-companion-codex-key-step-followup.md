@@ -17,9 +17,10 @@ specification with “approved”, then separately approved the presented plan w
 implementation. Definition-stage observations below are historical checkpoints,
 not the current approval state.
 
-**Implementation status:** Product changes and ordered verification are complete
-locally. Final sequential review and isolated Step 1 reopen remain pending in the
-approved closeout order; see [validation](../../validation/companion-codex-key-step-followup.md).
+**Implementation status:** Completed locally with ordered verification and both
+sequential final reviews passed. The rebuilt signed isolated app is open on
+unconfirmed Step 1 for human review; see [validation](../../validation/companion-codex-key-step-followup.md).
+No push or merge occurred. Earlier physical Tab/Space deferral remains explicit.
 
 **Provenance:** The continuing Step 1 human review in this chat, the user's
 “before proceeding, fix this first step with the evidences gathered”, the ensuing
