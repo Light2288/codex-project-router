@@ -40,6 +40,8 @@ struct AccountSetupPresentation {
     @State private var suggestionError: Error?
     @State private var suggestionBusy = false
     @State private var manualCodexKeyExpanded = false
+    @State private var manualCodexKeySearchLocation = ""
+    @State private var accountKeySearchLocation = ""
     @State private var generation = 0
     @State private var active = false
     @State private var keyLocation = ""
@@ -108,7 +110,14 @@ struct AccountSetupPresentation {
         .onChange(of: flow.step) { _, _ in
             generation += 1; suggestionBusy = false; suggestion = nil; suggestionFeedback = nil; suggestionError = nil
             keyLocationBusy = false; keyLocationError = nil; localError = nil; invalidField = nil
+            accountKeySearchLocation = ""
             if case .accountDetails = flow.step { focusedField = .name } else { focusedField = nil }
+        }
+        .onChange(of: ObjectIdentifier(flow)) { _, _ in
+            manualCodexKeySearchLocation = ""; accountKeySearchLocation = ""
+        }
+        .onChange(of: setup.preview?.context) { _, _ in
+            manualCodexKeySearchLocation = ""; accountKeySearchLocation = ""
         }
         .onChange(of: parentError) { _, error in
             if error != nil { focusFeedback() }
@@ -169,7 +178,7 @@ struct AccountSetupPresentation {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Choose the saved item that matches the API key configured in Codex. This does not choose a connection for your projects.")
                         .font(.callout).textSelection(.enabled)
-                    SavedKeyPickerView(setup: setup, role: .codexConnection, title: nil) { reference in
+                    SavedKeyPickerView(setup: setup, role: .codexConnection, title: nil, location: $manualCodexKeySearchLocation) { reference in
                         generation += 1; suggestion = nil; suggestionBusy = false; suggestionError = nil
                         flow.confirmCodexKey(reference); suggestionFeedback = "Key confirmed for Codex's connection."
                     }.id("codex-key-picker")
@@ -249,6 +258,7 @@ struct AccountSetupPresentation {
             let previous = flow.keyMethod(for: id)
             flow.selectKeyMethod(method, for: id)
             guard flow.keyMethod(for: id) != previous else { return }
+            accountKeySearchLocation = ""
             generation += 1; keyLocationBusy = false; keyLocationError = nil; localError = nil
         }.frame(height: 20)
     }
@@ -263,7 +273,7 @@ struct AccountSetupPresentation {
                     chooseAccountKey(original, id: current.id)
                 }.accessibilityIdentifier("account-use-codex-key")
             }
-            SavedKeyPickerView(setup: setup, role: .account(current.id)) { chooseAccountKey($0, id: current.id) }
+            SavedKeyPickerView(setup: setup, role: .account(current.id), location: $accountKeySearchLocation) { chooseAccountKey($0, id: current.id) }
                 .id(current.id)
         }.padding(.leading, 20)
     }

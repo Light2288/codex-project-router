@@ -9,11 +9,12 @@ import Security
     let setup: AccountSetupController
     let role: Role
     var title: String? = "Saved API keys"
+    @Binding var location: String
     let onChoose: (CredentialReference) -> Void
+    static let savedItemExplanation = "Service is the label saved by the app or service. Account identifies the entry within it; it is not necessarily your sign-in account or email."
     @State private var advanced = false
     @State private var service = ""
     @State private var account = ""
-    @State private var location = ""
     @State private var generation = 0
     @State private var active = false
     @State private var busy = false
@@ -29,10 +30,12 @@ import Security
         ScrollViewReader { proxy in
             VStack(alignment: .leading, spacing: 10) {
                 if let title { Text(title).font(.headline).textSelection(.enabled) }
-                Text(scope.map { "\(busy ? "Searching" : "Search location"): \($0)" } ?? (location.isEmpty ? "Search location: default user Keychain" : "Search location: \(location)"))
-                    .font(.caption).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
+                Text(scope.map { "\(busy ? "Searching" : "Search location"): \($0)" } ?? (location.isEmpty ? "Search location: Default user Keychain" : "Search location: \(location)"))
+                    .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("keychain-scope")
-                Button("Choose Keychain…", action: chooseKeychain)
+                Text("Search saved keys uses this location. Choose another Keychain only if your key is stored elsewhere.")
+                    .font(.callout).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
+                Button("Choose another Keychain…", action: chooseKeychain)
                     .accessibilityIdentifier("keychain-choose-file").disabled(choosingLocation)
                 DisclosureGroup(isExpanded: $advanced) {
                     VStack(alignment: .leading, spacing: 7) {
@@ -65,6 +68,9 @@ import Security
                     } label: {
                         Text("Technical details").accessibilityIdentifier("keychain-technical-details")
                     }
+                }
+                if !references.isEmpty {
+                    Text(Self.savedItemExplanation).font(.callout).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
                 }
                 ForEach(Array(references.enumerated()), id: \.element) { index, reference in
                     VStack(alignment: .leading, spacing: 5) {
@@ -150,7 +156,7 @@ import Security
         case .ambiguous: return "More than one item has the same saved-key identity. Resolve the duplicate in Keychain Access, or choose a different key."
         case .unsupported: return "The companion cannot use this Keychain or item. Choose another supported user-owned Keychain file."
         case .nativeStatus(let status):
-            if status == errSecNoDefaultKeychain { return "No default Keychain was found. Choose Keychain… to select a supported file to search." }
+            if status == errSecNoDefaultKeychain { return "No default Keychain was found. Use Choose another Keychain… to select a supported file to search." }
             if status == errSecUserCanceled { return "The Keychain search was cancelled. Your confirmed key choice stays the same. Search again when you are ready." }
             if status == errSecInteractionNotAllowed || status == errSecAuthFailed {
                 return "The companion could not access this Keychain. Unlock it or allow access in Keychain Access, then try again."

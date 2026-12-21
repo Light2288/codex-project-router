@@ -240,6 +240,111 @@ import Darwin
         }
     }
 
+    func testManualScopeIsReadyWithoutChoosingAnotherKeychain() async throws {
+        try await withGuide(firstSetup: true) { host, flow, native, _, _ in
+            try host.press("codex-manual-choice"); await host.settle()
+            XCTAssertTrue(host.text.contains("Search location: Default user Keychain"))
+            XCTAssertTrue(host.text.contains("Choose another Keychain…"))
+            XCTAssertTrue(host.text.contains("Search saved keys uses this location. Choose another Keychain only if your key is stored elsewhere."))
+            XCTAssertEqual(native.queries, 0); XCTAssertEqual(native.defaultDiscoveries, 0)
+            native.rows = [[kSecAttrService as String: "Desktop", kSecAttrAccount as String: "Original"]]
+            try host.press("keychain-lookup"); await self.waitFor("1 saved key found", host: host)
+            XCTAssertEqual(native.defaultDiscoveries, 1)
+            XCTAssertEqual(native.lastPath, "/synthetic/items.keychain-db")
+            XCTAssertFalse(flow.form.incomingConfirmed)
+        }
+    }
+
+    func testManualSearchLocationSurvivesCollapseWithoutSearching() async throws {
+        try await withGuide(firstSetup: true) { host, flow, native, _, _ in
+            let path = "/synthetic/開発 with spaces/owned.keychain-db"
+            try host.press("codex-manual-choice"); await host.settle()
+            try host.press("keychain-search-options"); await host.settle()
+            try self.edit(host.find("keychain-path-filter"), value: path, host: host)
+            await host.settle()
+            try host.press("codex-manual-choice"); await host.settle()
+            try host.press("codex-manual-choice"); await host.settle()
+            XCTAssertTrue(host.text.contains("Search location: " + path))
+            XCTAssertEqual(native.queries, 0); XCTAssertEqual(native.defaultDiscoveries, 0)
+            native.rows = [[kSecAttrService as String: "Desktop", kSecAttrAccount as String: "Original"]]
+            try host.press("keychain-lookup"); await self.waitFor("1 saved key found", host: host)
+            XCTAssertEqual(native.lastPath, path); XCTAssertEqual(native.defaultDiscoveries, 0)
+            try host.press("keychain-use-0"); await host.settle()
+            try host.press("setup-next"); await host.settle(); try self.enterDetails(host)
+            try host.press("setup-next"); await host.settle()
+            XCTAssertFalse(host.text.contains(path), "A project connection must not inherit the incoming search location")
+        }
+    }
+
+    func testManualResultsDistinguishExactSavedItemIdentities() async throws {
+        try await withGuide(firstSetup: true) { host, flow, native, _, _ in
+            try host.press("codex-manual-choice"); await host.settle()
+            native.rows = [
+                [kSecAttrService as String: "Desktop", kSecAttrAccount as String: "Original"],
+                [kSecAttrService as String: "Desktop", kSecAttrAccount as String: "Other"],
+                [kSecAttrService as String: "Other", kSecAttrAccount as String: "Original"]
+            ]
+            try host.press("keychain-lookup"); await self.waitFor("3 saved keys found", host: host)
+            XCTAssertTrue(host.text.contains("Service is the label saved by the app or service. Account identifies the entry within it; it is not necessarily your sign-in account or email."))
+            XCTAssertTrue(host.text.contains("Service: Desktop\nAccount: Original"))
+            XCTAssertTrue(host.text.contains("Service: Desktop\nAccount: Other"))
+            XCTAssertTrue(host.text.contains("Service: Other\nAccount: Original"))
+            XCTAssertFalse(flow.form.incomingConfirmed)
+            for (index, service, account) in [(1, "Desktop", "Other"), (2, "Other", "Original"), (0, "Desktop", "Original")] {
+                try host.press("keychain-use-\(index)"); await host.settle()
+                XCTAssertEqual(flow.form.incomingSelection, .init(keychainPath: "/synthetic/items.keychain-db", service: service, account: account))
+                XCTAssertNil(flow.form.accounts[0].credential); XCTAssertTrue(flow.form.defaultSelection.isEmpty)
+            }
+        }
+    }
+
+    func testNativeManualLocationSurvivesCollapseAndCancelledChooser() async throws {
+        try requireUnlockedNativeSession()
+        try await withGuide(firstSetup: true, foreground: true) { host, _, native, backend, _ in
+            defer { for panel in NSApp.windows.compactMap({ $0 as? NSOpenPanel }) where panel.isVisible { panel.cancel(nil) } }
+            let file = URL(fileURLWithPath: backend.preview.context.configPath).deletingLastPathComponent().appendingPathComponent("owned 開発 keychain-db")
+            try Data("PUBLIC_SYNTHETIC_PLACEHOLDER".utf8).write(to: file)
+            try host.press("codex-manual-choice"); await host.settle()
+            try host.press("keychain-search-options"); await host.settle()
+            try self.edit(host.find("keychain-path-filter"), value: file.deletingLastPathComponent().appendingPathComponent("previous.keychain-db").path, host: host)
+            await host.settle()
+            try host.press("keychain-choose-file"); await host.settle()
+            let panel = try XCTUnwrap(NSApp.windows.compactMap { $0 as? NSOpenPanel }.first { $0.isVisible })
+            try await host.selectExistingFile(file, in: panel); await host.settle()
+            try host.press("codex-manual-choice"); await host.settle()
+            try host.press("codex-manual-choice"); await host.settle()
+            XCTAssertTrue(host.text.contains("Search location: " + file.path))
+            try host.press("keychain-choose-file"); await host.settle()
+            let cancelled = try XCTUnwrap(NSApp.windows.compactMap { $0 as? NSOpenPanel }.first { $0.isVisible })
+            cancelled.cancel(nil); await host.settle()
+            XCTAssertTrue(host.text.contains("Search location: " + file.path))
+            XCTAssertEqual(native.queries, 0); XCTAssertEqual(native.defaultDiscoveries, 0)
+            native.rows = [[kSecAttrService as String: "Desktop", kSecAttrAccount as String: "Original"]]
+            try host.press("keychain-lookup"); await self.waitFor("1 saved key found", host: host)
+            XCTAssertEqual(native.lastPath, file.path); XCTAssertEqual(native.defaultDiscoveries, 0)
+        }
+    }
+
+    func testCollapsedManualSearchCannotRestoreHeldResults() async throws {
+        try await withGuide(firstSetup: true) { host, flow, native, _, _ in
+            try host.press("codex-manual-choice"); await host.settle()
+            try host.press("keychain-search-options"); await host.settle()
+            let path = "/synthetic/owned.keychain-db"
+            try self.edit(host.find("keychain-path-filter"), value: path, host: host); await host.settle()
+            let entered = self.expectation(description: "Held manual query"), gate = DispatchSemaphore(value: 0)
+            native.rows = [[kSecAttrService as String: "Obsolete", kSecAttrAccount as String: "Old"]]
+            native.entered = { entered.fulfill() }; native.gate = gate
+            try host.press("keychain-lookup"); await self.fulfillment(of: [entered], timeout: 3)
+            try host.press("codex-manual-choice"); await host.settle()
+            try host.press("codex-manual-choice"); await host.settle()
+            gate.signal(); native.gate = nil; native.entered = nil
+            await host.settle(); await host.settle()
+            XCTAssertTrue(host.text.contains("Search location: " + path))
+            XCTAssertNil(host.find("keychain-use-0")); XCTAssertFalse(host.text.contains("Obsolete"))
+            XCTAssertFalse(flow.form.incomingConfirmed); XCTAssertEqual(native.queries, 1)
+        }
+    }
+
     func testPauseGuidanceIsBesideActionAndPauseClearsPastedValue() async throws {
         try await withGuide { host, flow, _, _, actions in
             host.window.setContentSize(NSSize(width: 600, height: 560)); await host.settle()

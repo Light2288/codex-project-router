@@ -39,6 +39,10 @@ import XCTest
 @MainActor extension NativeProjectHost {
     func selectExistingFile(_ file: URL, in panel: NSOpenPanel, beforeAccept: (() async -> Void)? = nil) async throws {
         guard AXIsProcessTrusted() else { throw XCTSkip("Native Open acceptance requires Accessibility access") }
+        // An inactive XCTest app can expose an empty AXWindows list even while its panel is visible.
+        panel.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        await settle()
         func value(_ node: AXUIElement, _ key: String) -> CFTypeRef? {
             var result: CFTypeRef?
             return AXUIElementCopyAttributeValue(node, key as CFString, &result) == .success ? result : nil
@@ -80,7 +84,7 @@ import XCTest
             }
             if selected { break }
         }
-        XCTAssertTrue(selected, "Could not select the owned file in the native Open panel")
+        XCTAssertTrue(selected, "Could not select the owned file in the native Open panel (directory: \(panel.directoryURL?.path ?? "nil"), expected: \(file.path), exists: \(FileManager.default.fileExists(atPath: file.path)))")
         guard selected else { throw NativeSelectionError.unavailable }
         await beforeAccept?()
         await settle()
