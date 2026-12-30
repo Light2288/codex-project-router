@@ -177,8 +177,7 @@ struct AccountSetupPresentation {
             }
             if let suggestion {
                 DisclosureGroup(isExpanded: $suggestedKeyDetailsExpanded) {
-                    SavedKeyDetails(reference: suggestion)
-                    Text(SavedKeyPickerView.savedItemExplanation).font(.callout).textSelection(.enabled)
+                    codexKeyDetails(suggestion)
                 } label: {
                     Text("Key details").accessibilityIdentifier("codex-key-details")
                 }
@@ -205,8 +204,7 @@ struct AccountSetupPresentation {
             if let reference = flow.confirmedCodexKey, !automaticOwnsConfirmation, !manualOwnsConfirmation {
                 codexKeyConfirmation
                 DisclosureGroup {
-                    SavedKeyDetails(reference: reference)
-                    Text(SavedKeyPickerView.savedItemExplanation).font(.callout).textSelection(.enabled)
+                    codexKeyDetails(reference)
                 } label: {
                     Text("Confirmed key details").accessibilityIdentifier("codex-confirmed-key-details")
                 }
@@ -218,6 +216,15 @@ struct AccountSetupPresentation {
             }
 
         }
+    }
+    private func codexKeyDetails(_ reference: CredentialReference) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(SavedKeyPickerView.savedItemExplanation)
+                .font(.callout).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
+            SavedKeyDetails(reference: reference)
+                .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+        }.padding(.top, 8)
     }
     private var manualOwnsConfirmation: Bool {
         confirmationOrigin == .manual && manualCodexKeyExpanded && manualConfirmedRowVisible && flow.confirmedCodexKey != nil
@@ -401,16 +408,12 @@ struct AccountSetupPresentation {
                         .font(.caption).foregroundStyle(CompanionStyle.secondaryText).textSelection(.enabled)
                 }
             }
-            if setup.state == .ready, flow.step == .codexKey, flow.confirmedCodexKey == nil {
-                Text("Confirm Codex's key to continue.").font(.callout).textSelection(.enabled)
-                    .accessibilityIdentifier("codex-key-next-guidance")
-            }
-            HStack {
+            HStack(alignment: .bottom) {
                 Button(setup.state == .saved ? "Done" : "Close") { flow.clearSecret(); onClose() }
-                    .keyboardShortcut(.cancelAction).disabled(!setup.canDismiss)
+                    .keyboardShortcut(.cancelAction).disabled(!setup.canDismiss).fixedSize()
                 if setup.state == .ready {
                     Button("Save and finish later") { flow.clearSecret(); onFinishLater() }
-                        .accessibilityIdentifier("setup-finish-later").disabled(!setup.canDismiss)
+                        .accessibilityIdentifier("setup-finish-later").disabled(!setup.canDismiss).fixedSize()
                 }
                 Spacer()
                 if flow.step != flow.steps.first, setup.state == .ready {
@@ -422,15 +425,33 @@ struct AccountSetupPresentation {
                     if flow.step == .review {
                         Button(flow.form.isImport ? "Import connections" : flow.form.intent == .setDefault ? "Save default connection" : "Save setup") { save() }
                             .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).accessibilityIdentifier("setup-save").disabled(!display.canSave)
+                    } else if flow.step == .codexKey, flow.confirmedCodexKey == nil {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 8) {
+                                Text("Confirm Codex's key to continue.").font(.callout).textSelection(.enabled)
+                                    .accessibilityIdentifier("codex-key-next-guidance")
+                                nextButton
+                            }.fixedSize()
+                            VStack(alignment: .trailing, spacing: 4) {
+                                Text("Confirm Codex's key to continue.").font(.callout).textSelection(.enabled)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .multilineTextAlignment(.trailing)
+                                    .accessibilityIdentifier("codex-key-next-guidance")
+                                nextButton.fixedSize()
+                            }
+                        }
                     } else {
-                        Button("Next") { next() }
-                            .keyboardShortcut(flow.step == .defaultAccount && flow.form.defaultAccounts.count == 1 && flow.form.defaultSelection.isEmpty ? nil : .defaultAction)
-                            .accessibilityIdentifier("setup-next").buttonStyle(.borderedProminent)
-                            .disabled(flow.step == .codexKey && flow.confirmedCodexKey == nil)
+                        nextButton
                     }
                 }
             }
         }
+    }
+    private var nextButton: some View {
+        Button("Next") { next() }
+            .keyboardShortcut(flow.step == .defaultAccount && flow.form.defaultAccounts.count == 1 && flow.form.defaultSelection.isEmpty ? nil : .defaultAction)
+            .accessibilityIdentifier("setup-next").buttonStyle(.borderedProminent)
+            .disabled(flow.step == .codexKey && flow.confirmedCodexKey == nil)
     }
     private var recoveryEvidence: some View {
         VStack(alignment: .leading, spacing: 8) {

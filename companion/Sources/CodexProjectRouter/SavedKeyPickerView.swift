@@ -237,7 +237,10 @@ struct CodexKeyConfirmationView: View {
         DispatchQueue.main.async { [weak field, weak coordinator = context.coordinator] in
             guard let field, field.stringValue == message, coordinator?.revision == revision, let window = field.window else { return }
             if window.makeFirstResponder(field) {
-                field.selectText(nil)
+                // Create the native editor with an empty selection, retaining focus and copying.
+                if let editor = window.fieldEditor(true, for: field) {
+                    field.cell?.select(withFrame: field.bounds, in: field, editor: editor, delegate: field, start: 0, length: 0)
+                }
                 onFocus?()
             }
             NSAccessibility.post(element: field, notification: .announcementRequested,

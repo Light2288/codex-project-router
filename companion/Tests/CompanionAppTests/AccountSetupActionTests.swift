@@ -390,6 +390,7 @@ import Darwin
         try await withGuide(firstSetup: true, recognizedHint: true) { host, flow, native, _, _ in
             native.rows = [[kSecAttrService as String: "Desktop", kSecAttrAccount as String: "Original"]]
             try host.press("codex-find-key"); await self.waitFor("Suggested key found", host: host)
+            try self.assertFeedbackFocused("codex-key-feedback", host: host, selectionShouldBeEmpty: true)
             XCTAssertFalse(host.text.contains("Service: Desktop"))
             let queries = native.queries
             try host.press("codex-key-details"); await host.settle()
@@ -400,7 +401,7 @@ import Darwin
             let status = try self.singleConfirmation(host), action = try XCTUnwrap(host.find("codex-confirm-suggestion"))
             XCTAssertLessThanOrEqual(status.accessibilityFrame().maxY, action.accessibilityFrame().minY + 1)
             XCTAssertFalse(action.isAccessibilityEnabled())
-            try self.assertFeedbackFocused("codex-key-confirmation", host: host)
+            try self.assertFeedbackFocused("codex-key-confirmation", host: host, selectionShouldBeEmpty: true)
             XCTAssertNil(flow.form.accounts[0].credential); XCTAssertTrue(flow.form.defaultSelection.isEmpty)
         }
     }
@@ -410,12 +411,13 @@ import Darwin
             try host.press("codex-manual-choice"); await host.settle()
             native.rows = [[kSecAttrService as String: "Desktop", kSecAttrAccount as String: "Original"]]
             try host.press("keychain-lookup"); await self.waitFor("1 saved key found", host: host)
+            try self.assertFeedbackFocused("keychain-feedback", host: host, selectionShouldBeEmpty: true)
             try host.press("keychain-use-0"); await host.settle()
             let selected = flow.form.incomingSelection
             let status = try self.singleConfirmation(host), action = try XCTUnwrap(host.find("keychain-use-0"))
             XCTAssertLessThanOrEqual(status.accessibilityFrame().maxY, action.accessibilityFrame().minY + 1)
             XCTAssertFalse(action.isAccessibilityEnabled())
-            try self.assertFeedbackFocused("codex-key-confirmation", host: host)
+            try self.assertFeedbackFocused("codex-key-confirmation", host: host, selectionShouldBeEmpty: true)
             try host.press("codex-manual-choice"); await host.settle()
             _ = try self.singleConfirmation(host)
             try host.press("codex-manual-choice"); await host.settle()
@@ -563,7 +565,7 @@ import Darwin
                 native.failure = failure
                 try host.press("keychain-lookup"); await self.waitFor(guidance, host: host)
                 XCTAssertNil(host.find("keychain-use-0")); try self.assertVisible("keychain-feedback", host: host)
-                try self.assertFeedbackFocused("keychain-feedback", host: host)
+                try self.assertFeedbackFocused("keychain-feedback", host: host, selectionShouldBeEmpty: true)
                 try await self.capture("guide-error-\(guidance.prefix(5))", host: host)
             }
             native.failure = nil
@@ -574,7 +576,7 @@ import Darwin
             backend.preview.configurationRevision = "source-changed-before-final-save"
             try host.press("setup-save"); await self.waitFor("connection settings changed", host: host)
             try self.assertVisible("setup-feedback", host: host)
-            try self.assertFeedbackFocused("setup-feedback", host: host)
+            try self.assertFeedbackFocused("setup-feedback", host: host, selectionShouldBeEmpty: true)
             try await self.capture("guide-final-save-error", host: host)
         }
     }
@@ -594,7 +596,7 @@ import Darwin
             try host.press("codex-find-key"); await self.waitFor("More than one", host: host)
             XCTAssertTrue(host.text.contains("Choose the saved key yourself")); XCTAssertNil(host.find("codex-confirm-suggestion"))
             try self.assertVisible("codex-key-feedback", host: host)
-            try self.assertFeedbackFocused("codex-key-feedback", host: host)
+            try self.assertFeedbackFocused("codex-key-feedback", host: host, selectionShouldBeEmpty: true)
             XCTAssertEqual(native.queries, 3)
         }
     }
@@ -686,7 +688,7 @@ import Darwin
                     try host.press("codex-confirm-suggestion"); await host.settle()
                     _ = try self.singleConfirmation(host)
                     try self.assertVisible("codex-key-confirmation", host: host)
-                    try self.assertFeedbackFocused("codex-key-confirmation", host: host)
+                    try self.assertFeedbackFocused("codex-key-confirmation", host: host, selectionShouldBeEmpty: true)
                     try await capture("confirmed")
                     try host.press("codex-key-details"); await host.settle()
                     try host.press("codex-manual-choice"); await host.settle()
@@ -706,8 +708,13 @@ import Darwin
                     try host.press("keychain-use-1"); await host.settle()
                     _ = try self.singleConfirmation(host)
                     try self.assertVisible("codex-key-confirmation", host: host)
-                    try self.assertFeedbackFocused("codex-key-confirmation", host: host)
+                    try self.assertFeedbackFocused("codex-key-confirmation", host: host, selectionShouldBeEmpty: true)
                     try await capture("manual-confirmed")
+                    try host.press("codex-manual-choice"); await host.settle()
+                    try host.press("codex-confirmed-key-details"); await host.settle()
+                    try await reveal("codex-confirmed-key-details"); try await capture("retained-details")
+                    try host.press("codex-confirmed-key-details"); await host.settle()
+                    try host.press("codex-manual-choice"); await host.settle()
                     if appearance == .aqua, size.width == 600 {
                         let clipboard = NativeClipboard(); defer { clipboard.restore() }
                         let message = "Key confirmed for Codex's connection."
@@ -1011,10 +1018,14 @@ import Darwin
         let item = try XCTUnwrap(host.find(identifier))
         try assertVisible(item, identifier: identifier, host: host)
     }
-    private func assertFeedbackFocused(_ id: String, host: NativeProjectHost) throws {
+    private func assertFeedbackFocused(_ id: String, host: NativeProjectHost, selectionShouldBeEmpty: Bool = false) throws {
         let item = try XCTUnwrap(host.find(id))
         let field = try XCTUnwrap(item.object as? NSTextField ?? (item.object as? NSCell)?.controlView as? NSTextField)
         XCTAssertTrue(host.window.firstResponder === field || (field.currentEditor() != nil && host.window.firstResponder === field.currentEditor()), "Feedback must receive native keyboard focus")
+        if selectionShouldBeEmpty {
+            let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
+            XCTAssertEqual(editor.selectedRange().length, 0, "New feedback must not select text automatically")
+        }
     }
     private func singleConfirmation(_ host: NativeProjectHost) throws -> NativeAXElement {
         let elements = host.matches("codex-key-confirmation")
