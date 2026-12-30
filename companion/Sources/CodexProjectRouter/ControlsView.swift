@@ -51,10 +51,14 @@ import CompanionCore
                 case .checking, .welcome, .resume, .missingSetup: entryPanel(setupNavigation)
                 case .projects:
                     VStack(alignment: .leading) {
-                        Button("Back") { setupNavigation.showCurrentSetup() }
+                        Button("Back") { setupNavigation.showCurrentSetup() }.accessibilityIdentifier("browse-back")
                         Text("Projects — browsing only until setup is ready").font(.headline).textSelection(.enabled)
-                        ProjectListView(controller: controller, state: $projectListState, editingProjectID: nil, canOpenEditor: false) { _ in }
-                    }.padding(20).frame(minWidth: 600, minHeight: 560)
+                        ScrollView {
+                            ProjectListView(controller: controller, state: $projectListState, editingProjectID: nil, canOpenEditor: false) { _ in }
+                        }
+                    }.padding(20)
+                        .frame(minWidth: 600, maxWidth: .infinity, minHeight: 560, maxHeight: .infinity, alignment: .topLeading)
+                        .accessibilityIdentifier("browse-content")
                 case .everyday, .needsAttention: everyday
                 }
             } else { everyday }
@@ -129,6 +133,11 @@ import CompanionCore
                     VStack(alignment: .leading, spacing: CompanionStyle.sectionSpacing) {
                         if let setupNavigation {
                             if let error = setupNavigation.error { CompanionNotice(title: "Setup needs attention", detail: error, kind: .warning) }
+                            if setupNavigation.showsCodexPrerequisiteGuidance {
+                                CompanionNotice(title: "Codex not set up yet?", detail: "If Codex does not yet use a supported API service and API key, configure it first. Then check again and choose Create a new setup. Project Router cannot perform that setup or use ChatGPT subscription sign-in as an API connection.")
+                                Button("Check Codex setup again") { Task { await setupNavigation.refreshEntry() } }
+                                    .accessibilityIdentifier("setup-recheck-prerequisite")
+                            }
                             if let notice = setupNavigation.notice { CompanionNotice(title: notice, kind: .success) }
                             if setupNavigation.flow != nil {
                                 HStack { Text("Unfinished setup in this session").textSelection(.enabled); Button("Resume setup") { setupNavigation.showGuide() } }

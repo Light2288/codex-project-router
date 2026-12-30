@@ -64,8 +64,9 @@ every desktop version, gateway, or account; see the [validation evidence](#valid
   macOS 14+; this deployment target does not imply verification on every OS version.
 - An existing compatible Codex HTTP Responses provider with a command-backed
   authentication helper and `supports_websockets = false`.
-- A provider API account and key. ChatGPT subscription sign-in alone does not
-  supply this custom API-provider setup.
+- A provider API account and key. The router selects between API connections;
+  ChatGPT subscription sign-in cannot be selected as a connection or mixed with
+  API-key connections across projects.
 - The desktop state structures described in the [operating guide](docs/operating-guide.md#requirements-and-installation).
 
 ### Install and build the companion
@@ -86,6 +87,12 @@ The standalone CLI needs no build or global installation. Its configuration and
 commands are in the [operating guide](docs/operating-guide.md#run-activate-inspect-restore).
 
 ### Initial setup
+
+Welcome keeps **Save location** available for choosing another private folder.
+Most people can use the automatically chosen location. The configuration stores
+named connections, key references and project assignments; API-key values stay
+in macOS Keychain. **Browse projects** is available from unfinished setup's resume
+screen; ready setups use **Projects** in the sidebar.
 
 1. Choose **Create a new setup**, or **Open an existing setup…** to use or import
    existing settings. A ready setup opens directly in everyday controls.

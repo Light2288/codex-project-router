@@ -22,6 +22,154 @@ import Security
         navigation = nil; setup = nil; router = nil; store = nil; backend = nil
         try FileManager.default.removeItem(at: root)
     }
+    func testFailedFirstSetupOffersConditionalPrerequisiteHelpAndRecheck() async throws {
+        await navigation.refreshEntry()
+        let host = NativeProjectHost(ControlsView(controller: router, navigation: QuitGuidanceNavigation(), accountSetup: setup, setupNavigation: navigation))
+        defer { host.close() }; await host.settle()
+        backend.previewError = .commandFailed
+        await navigation.beginNewSetup(); await host.settle()
+        XCTAssertEqual(navigation.presentation, .needsAttention)
+        XCTAssertTrue(navigation.showsCodexPrerequisiteGuidance)
+        XCTAssertEqual(navigation.error, CompanionError.commandFailed.rawValue)
+        XCTAssertTrue(host.text.contains(CompanionError.commandFailed.rawValue))
+        XCTAssertTrue(host.text.contains("If Codex"))
+        XCTAssertNotNil(host.find("setup-recheck-prerequisite"))
+        let allocated = try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("setups").path)
+        backend.previewError = nil
+        guard host.find("setup-recheck-prerequisite") != nil else { return }
+        try host.press("setup-recheck-prerequisite"); await host.settle()
+        XCTAssertEqual(navigation.presentation, .welcome)
+        XCTAssertFalse(navigation.showsCodexPrerequisiteGuidance)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("setups").path), allocated)
+        try host.press("entry-create"); await host.settle()
+        XCTAssertEqual(navigation.flow?.step, .codexKey)
+        XCTAssertTrue(host.text.contains("Codex not set up yet?"))
+        XCTAssertNil(try store.loadDraft()); XCTAssertEqual(native.creates, 0)
+        XCTAssertEqual(backend.commits, 0); XCTAssertEqual(backend.starts, 0); XCTAssertEqual(backend.controls, 0)
+    }
+    func testPrerequisiteHelpNeverOverridesRecoveryPrivateStateOrRememberedSelection() async throws {
+        backend.previewError = .privateState
+        await navigation.beginNewSetup()
+        XCTAssertFalse(navigation.showsCodexPrerequisiteGuidance)
+        backend.previewError = nil; backend.inspectionError = .privateState
+        await navigation.refreshEntry()
+        XCTAssertFalse(navigation.showsCodexPrerequisiteGuidance)
+        backend.inspectionError = nil; backend.recovery = true
+        await navigation.refreshEntry()
+        XCTAssertEqual(navigation.presentation, .needsAttention)
+        XCTAssertFalse(navigation.showsCodexPrerequisiteGuidance)
+        backend.recovery = false; backend.mutationRequiresReconciliation = true
+        await navigation.refreshEntry()
+        XCTAssertFalse(navigation.showsCodexPrerequisiteGuidance)
+        let rememberedRoot = root.appendingPathComponent("remembered")
+        try FileManager.default.createDirectory(at: rememberedRoot, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        let rememberedBackend = NavigationBackend(root: rememberedRoot)
+        let rememberedRouter = RouterController(backend: rememberedBackend, store: PrivateStore(directory: rememberedRoot.appendingPathComponent("companion")), browseHome: rememberedRoot)
+        await rememberedRouter.selectConfiguration(rememberedBackend.config)
+        rememberedBackend.previewError = .commandFailed
+        let rememberedSetup = AccountSetupController(router: rememberedRouter, backend: rememberedBackend, keychain: KeychainStore(security: native, companionPath: "/Synthetic.app/Companion"), browseHome: rememberedRoot)
+        let remembered = SetupNavigation(router: rememberedRouter, setup: rememberedSetup, workspace: SetupWorkspaceStore(root: rememberedRoot))
+        await remembered.refreshEntry()
+        XCTAssertEqual(rememberedRouter.selectedConfiguration, rememberedBackend.config)
+        XCTAssertFalse(remembered.showsCodexPrerequisiteGuidance)
+        let host = NativeProjectHost(ControlsView(controller: rememberedRouter, navigation: QuitGuidanceNavigation(), accountSetup: rememberedSetup, setupNavigation: remembered))
+        defer { host.close() }; await host.settle()
+        XCTAssertNil(host.find("setup-recheck-prerequisite")); XCTAssertNil(remembered.flow)
+        XCTAssertEqual(native.creates, 0); XCTAssertEqual(backend.commits, 0)
+        XCTAssertEqual(backend.starts, 0); XCTAssertEqual(backend.controls, 0)
+    }
+    func testWelcomeExplainsAPIOnlySupportAndStorageWithoutBrowse() async throws {
+        await navigation.refreshEntry()
+        let host = NativeProjectHost(ControlsView(controller: router, navigation: QuitGuidanceNavigation(), accountSetup: setup, setupNavigation: navigation))
+        defer { host.close() }
+        await host.settle()
+        XCTAssertEqual(navigation.presentation, .welcome)
+        XCTAssertNil(host.find("entry-browse"))
+        XCTAssertNotNil(host.find("entry-create"))
+        for message in [
+            "Codex must already work with a supported API service, using its API address and an API key. This app can choose between API connections, such as a personal API connection and a work API connection. It cannot use ChatGPT subscription sign-in as a connection or mix it with API connections across projects.",
+            "Creating and saving a setup does not start the router or change Codex's connection. You choose when to do that later.",
+            "Your Project Router configuration will be saved in its own folder inside:",
+            "The configuration stores your named connections, references to their keys, and project assignments. API keys themselves stay in macOS Keychain.",
+            "Open an existing setup…", "Choose a different save location…"
+        ] { XCTAssertTrue(host.text.contains(message), "Missing welcome explanation: \(message)") }
+        XCTAssertEqual(native.defaultReads, 0)
+        XCTAssertEqual(native.creates, 0)
+        XCTAssertEqual(backend.starts, 0)
+        XCTAssertEqual(backend.controls, 0)
+        XCTAssertEqual(backend.commits, 0)
+        XCTAssertNil(navigation.destination)
+    }
+    func testWelcomeShowsWorkspaceSaveParentWithoutAllocatingDestination() async throws {
+        func scrollView(in view: NSView) -> NSScrollView? {
+            if let scroll = view as? NSScrollView { return scroll }
+            return view.subviews.lazy.compactMap { scrollView(in: $0) }.first
+        }
+        let names = ["another-user", "A different home with spaces 開発 " + String(repeating: "long-location-", count: 8)]
+        for (index, name) in names.enumerated() {
+            let fixtureRoot = root.appendingPathComponent(name)
+            try FileManager.default.createDirectory(at: fixtureRoot, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            let fixtureBackend = NavigationBackend(root: fixtureRoot), fixtureSecurity = NavigationSecurity()
+            let fixtureRouter = RouterController(backend: fixtureBackend, store: PrivateStore(directory: fixtureRoot.appendingPathComponent("companion")), browseHome: fixtureRoot)
+            let fixtureSetup = AccountSetupController(router: fixtureRouter, backend: fixtureBackend, keychain: KeychainStore(security: fixtureSecurity, companionPath: "/Synthetic.app/Companion"), browseHome: fixtureRoot)
+            let fixtureNavigation = SetupNavigation(router: fixtureRouter, setup: fixtureSetup, workspace: SetupWorkspaceStore(root: fixtureRoot))
+            await fixtureNavigation.refreshEntry()
+            let host = NativeProjectHost(ControlsView(controller: fixtureRouter, navigation: QuitGuidanceNavigation(), accountSetup: fixtureSetup, setupNavigation: fixtureNavigation))
+            defer { host.close() }
+            await host.settle()
+            let expectedParent = fixtureRoot.path + "/setups"
+            XCTAssertTrue(host.text.contains(expectedParent), "Welcome must display the injected workspace's default parent")
+            XCTAssertFalse(FileManager.default.fileExists(atPath: expectedParent))
+            XCTAssertNil(fixtureNavigation.destination)
+            XCTAssertEqual(fixtureBackend.commits, 0); XCTAssertEqual(fixtureBackend.starts, 0); XCTAssertEqual(fixtureBackend.controls, 0)
+            XCTAssertEqual(fixtureSecurity.defaultReads, 0); XCTAssertEqual(fixtureSecurity.creates, 0)
+            guard host.text.contains(expectedParent) else { continue }
+            let content = try XCTUnwrap(host.window.contentView)
+            let scroll = try XCTUnwrap(scrollView(in: content)), document = try XCTUnwrap(scroll.documentView)
+            for appearance in [NSAppearance.Name.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua] {
+                host.window.appearance = try XCTUnwrap(NSAppearance(named: appearance))
+                for size in [NSSize(width: 600, height: 560), NSSize(width: 800, height: 820)] {
+                    host.window.setContentSize(size); await host.settle()
+                    let clip = scroll.contentView
+                    clip.scroll(to: NSPoint(x: 0, y: document.isFlipped ? max(0, document.bounds.maxY - clip.bounds.height) : document.bounds.minY))
+                    scroll.reflectScrolledClipView(clip); await host.settle()
+                    let path = try XCTUnwrap(host.elements().first { $0.accessibilityValue() as? String == expectedParent || $0.accessibilityLabel() == expectedParent })
+                    let viewport = host.window.convertToScreen(clip.convert(clip.bounds, to: nil)), frame = path.accessibilityFrame()
+                    XCTAssertGreaterThan(frame.width, 0)
+                    XCTAssertGreaterThanOrEqual(frame.minX, viewport.minX - 1)
+                    XCTAssertLessThanOrEqual(frame.maxX, viewport.maxX + 1)
+                    XCTAssertTrue(viewport.contains(frame), "The complete path must be reachable in the existing scroll view")
+                    if index == 1 { XCTAssertGreaterThan(frame.height, 24, "The long path must wrap") }
+                    try host.snapshot("default-save-folder-\(index)-\(appearance.rawValue)-\(Int(size.width))", width: size.width, height: size.height)
+                }
+            }
+            XCTAssertFalse(FileManager.default.fileExists(atPath: expectedParent))
+            XCTAssertTrue(host.text.contains("Choose a different save location…"))
+        }
+    }
+    func testResumeRetainsReadOnlyBrowseAndReturnsWithoutMutation() async throws {
+        await navigation.beginNewSetup()
+        await navigation.saveAndFinishLater()
+        let draft = try XCTUnwrap(store.loadDraft())
+        let draftID = draft.id
+        let destination = URL(fileURLWithPath: try XCTUnwrap(draft.destination))
+        let host = NativeProjectHost(ControlsView(controller: router, navigation: QuitGuidanceNavigation(), accountSetup: setup, setupNavigation: navigation))
+        defer { host.close() }
+        await host.settle()
+        XCTAssertEqual(navigation.presentation, .resume)
+        XCTAssertNotNil(host.find("entry-browse"))
+        try host.press("entry-browse"); await host.settle()
+        XCTAssertEqual(navigation.presentation, .projects)
+        XCTAssertTrue(host.text.contains("browsing only until setup is ready"))
+        try host.press(title: "Back", in: host.window); await host.settle()
+        XCTAssertEqual(navigation.presentation, .resume)
+        XCTAssertEqual(try store.loadDraft()?.id, draftID)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
+        XCTAssertEqual(native.creates, 0)
+        XCTAssertEqual(backend.starts, 0)
+        XCTAssertEqual(backend.controls, 0)
+        XCTAssertEqual(backend.commits, 0)
+    }
     func testInitialInspectionNeverShowsWelcomeBeforeEvidence() async throws {
         XCTAssertEqual(String(describing: navigation.presentation), "checking")
         backend.ready = true
@@ -488,6 +636,7 @@ import Security
 @MainActor final class NavigationBackend: CompanionBackend, AccountSetupBackend {
     let config: URL, home: URL
     var ready = false, recovery = false, kind = "accounts", starts = 0, controls = 0
+    var previewError: CompanionError?
     var inspectionError: CompanionError?
     var configurationState: String?
     var holdInspection = false
@@ -506,6 +655,7 @@ import Security
     var uncertainSetupOperationID: String?
     init(root: URL) { config = root.appendingPathComponent("config.json"); home = root.appendingPathComponent("codex") }
     func previewSetup(configPath: URL, browseHome: URL) async throws -> SetupPreview {
+        if let previewError { throw previewError }
         if let inspectionError { throw inspectionError }
         if holdPreview { await withCheckedContinuation { previewWaiter = $0 } }
         if let savedPreview, savedPreview.context.configPath == configPath.path { return savedPreview }

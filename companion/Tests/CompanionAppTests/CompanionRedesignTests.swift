@@ -23,6 +23,136 @@ import SwiftUI
         navigation = nil; setup = nil; router = nil; backend = nil
         try FileManager.default.removeItem(at: root)
     }
+    private func browseHost(_ controller: RouterController) async throws -> (NativeProjectHost, SetupNavigation) {
+        let fixtureRoot = controller.setupWorkspaceRoot
+        let setup = AccountSetupController(router: controller, backend: NavigationBackend(root: fixtureRoot), keychain: KeychainStore(security: RedesignSecurity(), companionPath: "/Synthetic.app/Companion"), browseHome: fixtureRoot)
+        let navigation = SetupNavigation(router: controller, setup: setup, workspace: SetupWorkspaceStore(root: fixtureRoot))
+        let host = NativeProjectHost(ControlsView(controller: controller, navigation: QuitGuidanceNavigation(), accountSetup: setup, setupNavigation: navigation))
+        await host.settle()
+        navigation.browseProjects(); await host.settle()
+        return (host, navigation)
+    }
+    private func scrollViews(in view: NSView) -> [NSScrollView] {
+        (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap { scrollViews(in: $0) }
+    }
+    private func scroll(_ scroll: NSScrollView, toBottom: Bool) throws {
+        let document = try XCTUnwrap(scroll.documentView), clip = scroll.contentView
+        let high = max(document.bounds.minY, document.bounds.maxY - clip.bounds.height)
+        clip.scroll(to: NSPoint(x: 0, y: toBottom == document.isFlipped ? high : document.bounds.minY))
+        scroll.reflectScrolledClipView(clip)
+    }
+    func testSparseBrowseContentStartsAtTopForEmptyAndUnavailableCatalogs() async throws {
+        try await withProjectListFixture { controller, backend in
+            backend.snapshot.catalog.entries = []
+            await controller.refresh()
+            let (host, _) = try await browseHost(controller)
+            defer { host.close() }
+            let content = try XCTUnwrap(host.window.contentView)
+            for state in ["ready", "unavailable"] {
+                backend.snapshot.catalog.state = state; await controller.refresh(); await host.settle()
+                for appearance in [NSAppearance.Name.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua] {
+                    host.window.appearance = try XCTUnwrap(NSAppearance(named: appearance))
+                    for size in [NSSize(width: 760, height: 648), NSSize(width: 800, height: 820), NSSize(width: 1000, height: 850)] {
+                        host.window.setContentSize(size); await host.settle()
+                        let back = try XCTUnwrap(host.elements().first { $0.accessibilityRole() == .button && ($0.accessibilityTitle() == "Back" || $0.accessibilityLabel() == "Back") })
+                        let frame = host.window.convertToScreen(content.convert(content.bounds, to: nil))
+                        let offset = frame.maxY - back.accessibilityFrame().maxY
+                        XCTAssertGreaterThanOrEqual(offset, 0)
+                        XCTAssertLessThanOrEqual(offset, 28, "Sparse browse content must start near the top")
+                        XCTAssertTrue(frame.contains(try XCTUnwrap(host.find("project-search")).accessibilityFrame()))
+                        try host.snapshot("welcome-browse-\(state)-\(appearance.rawValue)-\(Int(size.width))", width: size.width, height: size.height)
+                    }
+                }
+            }
+            XCTAssertEqual(backend.starts, 0); XCTAssertTrue(backend.changes.isEmpty)
+        }
+    }
+    func testLongBrowseCatalogScrollsWithoutLosingBackOrSearchState() async throws {
+        try await withProjectListFixture { controller, backend in
+            backend.snapshot.catalog.entries = (1...200).map { ProjectListLayoutTests.entry($0, "Project \(String(format: "%03d", $0)) — 開発 🧭 " + String(repeating: "long name ", count: 4)) }
+            await controller.refresh()
+            let (host, navigation) = try await browseHost(controller)
+            defer { host.close() }
+            host.window.setContentSize(NSSize(width: 760, height: 648)); await host.settle()
+            let content = try XCTUnwrap(host.window.contentView)
+            let scroller = try XCTUnwrap(scrollViews(in: content).first, "Browse must provide a scrolling viewport for long catalogs")
+            try scroll(scroller, toBottom: true); await host.settle()
+            let final = try XCTUnwrap(host.find("project-details-\(ProjectListLayoutTests.id(200))"))
+            let viewport = host.window.convertToScreen(scroller.contentView.convert(scroller.contentView.bounds, to: nil))
+            XCTAssertTrue(viewport.contains(final.accessibilityFrame()), "Final row must be reachable inside the scroll viewport")
+            XCTAssertFalse(try XCTUnwrap(host.find("project-edit-\(ProjectListLayoutTests.id(200))")).isAccessibilityEnabled())
+            try scroll(scroller, toBottom: false); await host.settle()
+            let query = "Project 200"
+            try host.search(query); await host.settle()
+            try host.press(title: "Back", in: host.window); await host.settle()
+            navigation.browseProjects(); await host.settle()
+            await controller.refresh(); await host.settle()
+            XCTAssertEqual(host.find("project-search")?.accessibilityValue() as? String, query)
+            XCTAssertNotNil(host.find("project-details-\(ProjectListLayoutTests.id(200))"))
+            XCTAssertEqual(backend.starts, 0); XCTAssertTrue(backend.changes.isEmpty)
+        }
+    }
+    func testMinimumWelcomeKeepsLocationAndPrimaryActionsReachableWithLongFeedback() async throws {
+        await navigation.refreshEntry()
+        let host = NativeProjectHost(ControlsView(controller: router, navigation: QuitGuidanceNavigation(), accountSetup: setup, setupNavigation: navigation))
+        defer { host.close() }
+        host.window.setContentSize(NSSize(width: 760, height: 648)); await host.settle()
+        let content = try XCTUnwrap(host.window.contentView)
+        let scroller = try XCTUnwrap(scrollViews(in: content).first)
+        try scroll(scroller, toBottom: true); await host.settle()
+        let location = try XCTUnwrap(host.elements().first {
+            $0.accessibilityRole() == .button && ($0.accessibilityTitle() == "Choose a different save location…" || $0.accessibilityLabel() == "Choose a different save location…")
+        })
+        let viewport = host.window.convertToScreen(scroller.contentView.convert(scroller.contentView.bounds, to: nil))
+        XCTAssertTrue(viewport.contains(location.accessibilityFrame()), "The optional location action must remain reachable at minimum size")
+        XCTAssertTrue(location.isAccessibilityEnabled())
+        navigation.report(NSError(domain: "Synthetic", code: 1, userInfo: [NSLocalizedDescriptionKey: String(repeating: "Long synthetic feedback — 接続\n", count: 25)]))
+        await host.settle()
+        try scroll(scroller, toBottom: false); await host.settle()
+        XCTAssertTrue(viewport.contains(try XCTUnwrap(host.find("entry-create")).accessibilityFrame()))
+        XCTAssertEqual(backend.starts, 0); XCTAssertEqual(backend.controls, 0)
+    }
+    func testMinimumWelcomeAndBrowseRetainSelectableTextAndKeyboardAccess() async throws {
+        try requireUnlockedNativeSession()
+        await navigation.refreshEntry()
+        let host = NativeProjectHost(ControlsView(controller: router, navigation: QuitGuidanceNavigation(), accountSetup: setup, setupNavigation: navigation))
+        let clipboard = NativeClipboard(), policy = NSApp.activationPolicy(), prior = NSWorkspace.shared.frontmostApplication
+        defer {
+            clipboard.restore(); host.close(); _ = NSApp.setActivationPolicy(policy)
+            if prior?.processIdentifier != getpid() { _ = prior?.activate(options: []) }
+        }
+        XCTAssertTrue(NSApp.setActivationPolicy(.regular)); NSApp.activate(ignoringOtherApps: true)
+        host.window.makeKeyAndOrderFront(nil)
+        for appearance in [NSAppearance.Name.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua] {
+            host.window.appearance = try XCTUnwrap(NSAppearance(named: appearance))
+            for size in [NSSize(width: 760, height: 648), NSSize(width: 800, height: 820), NSSize(width: 1000, height: 850)] {
+                await host.settle()
+                try host.snapshot("welcome-refined-\(appearance.rawValue)-\(Int(size.width))", width: size.width, height: size.height)
+            }
+        }
+        host.window.setContentSize(NSSize(width: 760, height: 648)); await host.settle()
+        let reassurance = "Creating and saving a setup does not start the router or change Codex's connection. You choose when to do that later."
+        try host.selectText(reassurance, range: NSRange(location: 0, length: reassurance.utf16.count))
+        XCTAssertEqual(try host.copySelection(), reassurance)
+        let defaultParent = root.path + "/setups"
+        try host.selectText(defaultParent, range: NSRange(location: 0, length: defaultParent.utf16.count))
+        XCTAssertEqual(try host.copySelection(), defaultParent)
+        XCTAssertTrue(host.window.makeFirstResponder(host.window.contentView))
+        try host.pressAndReleaseKey("\t", keyCode: 48, in: host.window); await host.settle()
+        XCTAssertNotNil(host.window.firstResponder)
+        navigation.report(NSError(domain: "Synthetic", code: 1, userInfo: [NSLocalizedDescriptionKey: String(repeating: "Long synthetic feedback — 接続\n", count: 25)]))
+        await host.settle()
+        XCTAssertNotNil(host.find("entry-create"))
+        navigation.browseProjects(); await host.settle()
+        try host.focus("project-search")
+        try host.search("retained query"); await host.settle()
+        try host.press(title: "Back", in: host.window); await host.settle()
+        XCTAssertEqual(navigation.presentation, .welcome)
+        XCTAssertTrue(host.window.makeFirstResponder(host.window.contentView))
+        try host.pressAndReleaseKey("\r", keyCode: 36, in: host.window); await host.settle()
+        XCTAssertEqual(navigation.presentation, .guide, "Return must invoke the welcome default action")
+        XCTAssertEqual(backend.starts, 0); XCTAssertEqual(backend.controls, 0)
+    }
     func testCompleteSurfaceMatrixAtSupportedSizesAndAppearances() async throws {
         backend.ready = true
         await router.selectConfiguration(backend.config); await navigation.refreshEntry()

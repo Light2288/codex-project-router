@@ -62,6 +62,8 @@ import CompanionCore
             "Current guidance must offer native selectable focus")
         XCTAssertNotNil(field.currentEditor())
         XCTAssertTrue(host.window.firstResponder === field.currentEditor())
+        XCTAssertEqual(try XCTUnwrap(field.currentEditor() as? NSTextView).selectedRange().length, 0,
+            "New recovery guidance must not select text automatically")
         try host.snapshot("recovery-changed-blocker-native-focus")
         XCTAssertTrue(host.window.makeFirstResponder(host.window.contentView))
         let responder = host.window.firstResponder

@@ -99,6 +99,13 @@ separate retained destination for proven projectless requests and recovery.
 
 Startup shows **Checking saved setup…** until inspection completes. **Create a
 new setup** is the ordinary first-use action; it allocates a private destination.
+Welcome explains that setup saves choices without starting the router or changing
+Codex's connection. Its **Save location** section keeps the optional storage
+choice available: it shows the actual parent folder for new setups, derived from
+the current workspace, with each setup saved in its own folder inside it. Use
+that default or another private folder for separate setups or local configuration
+organisation. The file stores connections,
+key references and project assignments; key values stay in macOS Keychain.
 **Choose a different save location…** opens the native Save panel for an absent
 JSON file outside Git and app bundles. **Open an existing setup…** opens a saved
 file. Ready settings enter Overview; incomplete and legacy settings open their
@@ -107,23 +114,56 @@ its location, Open and Check again. Inspection never recreates it or claims that
 Codex's original connection was restored. Unsafe files and outstanding recovery
 remain distinct. Renamed backups are not scanned.
 
-The guide asks for the original Codex key, connection name and HTTPS API address,
-connection API key, explicit default and review. The original key verifies the
-requests Codex already sends; the connection key is used for outgoing project
-requests. Confirming one never chooses the other. They may intentionally be the
-same. This requires an existing compatible custom API provider; ChatGPT
-subscription sign-in alone cannot supply this connection. Setup does not change
-Codex authentication or create an account with a provider.
+The guide first asks you to **Identify Codex's current API key**, then asks for
+connection details, the connection key, an explicit default and review. This
+first key lets Project Router recognise incoming Codex requests; it does not
+choose the connection used for projects without an override. Those outgoing
+connections and their default come later. The same key can serve both roles.
+Codex must already be configured with a compatible API service and key. The app
+does not perform that setup, change Codex authentication, or create a provider
+account. ChatGPT subscription sign-in cannot be selected or mixed with API
+connections across projects. First-use entry errors retain their original message
+and, where appropriate, conditional prerequisite advice and **Check Codex setup
+again**. After configuring Codex, check again and choose **Create a new setup**.
+Recovery and unsafe/private-state errors retain priority.
 
-**Use a saved key** shows **Find saved keys**, scoped to one supported default user
-Keychain. The completed search shows its exact scope; selection uses **Use this
-key for this connection** or **Use this key for Codex's connection**. **Advanced
-search options** contains service/account filters and an optional exact supported
-user-owned Keychain path. The UI does not query every Keychain or silently skip a
-failed requested location. Unusable service/account rows contribute a visible
-omission count; denial, unsupported scope, ambiguity and genuine empty results
-remain distinct. Suggestions recognize the supported fixed helper with valid
-optional timing fields, without executing it or retrieving a key value.
+**Find Codex's key automatically** recognises a supported fixed helper reference
+without executing it or retrieving the key value. Finding a candidate does not
+confirm it: its location stays visible, and **Key details** opens its Service and
+Account metadata when needed. Choose **Confirm this is Codex's key** explicitly.
+Confirmation appears immediately after the action with a checkmark and text;
+the selected item's action becomes **Confirmed**. One current confirmation stays
+visible when manual results disappear or the alternative is collapsed. A search
+or failed retry does not replace the confirmed choice or test provider access.
+Unsupported recognition is distinct from a recognised item that cannot be found.
+**Choose the saved key yourself…** is the collapsed manual alternative; opening
+it does not search or select a key.
+
+The shared saved-key picker shows its location, **Choose another Keychain…**, optional
+**Advanced search options**, then **Search saved keys** and results. Service and
+Account filters match exact saved-item attributes, not the connection name or
+API address; leave them blank when unknown. Advanced also permits a full path.
+The native chooser selects one existing file without changing the default
+Keychain or search list. Selection does not search, create a Keychain or grant
+secret access; existing supported-path/ownership checks remain authoritative.
+Cancelling leaves the prior search and confirmed choice intact. Changed options
+invalidate results and require an explicit new search.
+The initial default location is a search target, resolved only on Search; it does
+not establish availability or access. Choosing another file is optional when the
+key is in that default location. Step 1 retains a chosen search path while its
+manual alternative is collapsed/reopened in the same guide; that browsing path
+is not added to saved drafts or shared with an outgoing connection's picker.
+Manual results keep Service and Account visible to distinguish items. Service is
+the label saved by the app/service; Account identifies its saved entry and need
+not be a sign-in account or email.
+
+Search uses one supported default user Keychain or the explicit selected file,
+never a silent fallback or all Keychains. Results identify the scope and expose
+metadata only. Explicit selection confirms the Codex item or chooses **Use this
+key for this connection**, according to the current role. Unusable rows contribute
+an omission count. No default Keychain, denied access, cancellation, unsupported
+scope, ambiguity and successful zero matches have distinct feedback. Native status
+numbers remain selectable in **Technical details**, outside the primary message.
 
 **Paste an API key** shows a concealed field immediately below the method choices.
 The key is created only on final **Save setup** / **Import connections**.
@@ -135,7 +175,10 @@ unlock. Existing items are never updated/deleted. Data Protection/iCloud-only
 items are unsupported. File-backed Security/ACL SDK deprecation diagnostics are
 an intentional compatibility cost and are not suppressed.
 
-**Next** validates one step. **Back** preserves current choices; final review
+On Step 1, **Next** stays disabled until a valid Codex key choice is confirmed;
+finding a suggestion or listing results is insufficient. Its hint explains the
+requirement. **Next** still validates the step before advancing, and later steps
+retain their existing validation. **Back** preserves current choices; final review
 shows original/project key roles, complete API prefix, default and save location.
 **Save setup** reaches **Setup saved — ready to start** without Start, activation,
 Codex restart or project routing On. Saving a connection/default requires fresh
@@ -429,7 +472,11 @@ the same Seatbelt policy. Exactly three package cases remain; native Keychain,
 branding, strict signature and source/resource confinement checks are retained.
 
 The controls window opens at launch, showing the navy app icon in the Dock and
-making the companion available through **⌘Tab**. Minimizing the window or hiding
+making the companion available through **⌘Tab**. It starts with an 800×820-point
+content area and a 760×680-point window minimum where the display accommodates
+them. Navigation keeps the user's window size; manual resizing remains available.
+Sparse browse content starts near the top, and long lists or smaller windows
+scroll without hiding required actions permanently. Minimizing the window or hiding
 the app keeps that presence. An allowed close returns the running app to the
 menu bar; **Open Project Router…** restores the same window and Dock presence. A close
 refused during account setup keeps both available. The menu-bar item stays
@@ -438,8 +485,10 @@ Dock **Quit** enters the same guarded termination flow as other Quit requests;
 closing controls leaves the controller and owned listener running.
 First launch discovers only an existing normal private router configuration, or
 allows selecting an existing file through a native panel. Configuration and Node
-selection, launch and refresh never start or activate the router. Browsing remains
-available without a configuration if the normal Codex catalog is readable. Select
+selection, launch and refresh never start or activate the router. Welcome offers
+creation, opening a saved setup and the optional save location; **Browse projects**
+remains on the unfinished-setup resume screen, and ready setups use **Projects**.
+Browsing an unfinished setup remains read-only. Select
 an installed Node 24 executable if automatic discovery fails; the GUI does not
 inherit an nvm shell setup. The runtime is selected, not installed; explicit account
 setup can create

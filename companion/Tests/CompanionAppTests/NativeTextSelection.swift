@@ -37,6 +37,67 @@ import XCTest
 }
 
 @MainActor extension NativeProjectHost {
+    func selectExistingFile(_ file: URL, in panel: NSOpenPanel, beforeAccept: (() async -> Void)? = nil) async throws {
+        guard AXIsProcessTrusted() else { throw XCTSkip("Native Open acceptance requires Accessibility access") }
+        // An inactive XCTest app can expose an empty AXWindows list even while its panel is visible.
+        panel.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        await settle()
+        func value(_ node: AXUIElement, _ key: String) -> CFTypeRef? {
+            var result: CFTypeRef?
+            return AXUIElementCopyAttributeValue(node, key as CFString, &result) == .success ? result : nil
+        }
+        func nodes(_ root: AXUIElement) -> [AXUIElement] {
+            var result: [AXUIElement] = [], seen = Set<CFHashCode>()
+            func walk(_ node: AXUIElement) {
+                guard result.count < 3000, seen.insert(CFHash(node)).inserted else { return }
+                result.append(node)
+                for key in [kAXWindowsAttribute, kAXChildrenAttribute, "AXSheets"] {
+                    for child in value(node, key) as? [AXUIElement] ?? [] { walk(child) }
+                }
+            }
+            walk(root); return result
+        }
+        let app = AXUIElementCreateApplication(getpid())
+        var selected = false
+        for _ in 0..<60 {
+            await settle()
+            let tree = nodes(app)
+            if let item = tree.first(where: { node in
+                if let url = value(node, kAXURLAttribute) as? URL, url.path == file.path { return true }
+                return [kAXTitleAttribute, kAXValueAttribute, kAXDescriptionAttribute].contains { value(node, $0) as? String == file.lastPathComponent }
+            }) {
+                var current: AXUIElement? = item
+                for _ in 0..<5 {
+                    guard let node = current else { break }
+                    var writable = DarwinBoolean(false)
+                    if AXUIElementIsAttributeSettable(node, kAXSelectedAttribute as CFString, &writable) == .success, writable.boolValue,
+                       AXUIElementSetAttributeValue(node, kAXSelectedAttribute as CFString, kCFBooleanTrue) == .success {
+                        selected = true; break
+                    }
+                    var actions: CFArray?
+                    if AXUIElementCopyActionNames(node, &actions) == .success,
+                       (actions as? [String] ?? []).contains(kAXPressAction),
+                       AXUIElementPerformAction(node, kAXPressAction as CFString) == .success { selected = true; break }
+                    current = value(node, kAXParentAttribute).map { unsafeBitCast($0, to: AXUIElement.self) }
+                }
+            }
+            if selected { break }
+        }
+        XCTAssertTrue(selected, "Could not select the owned file in the native Open panel (directory: \(panel.directoryURL?.path ?? "nil"), expected: \(file.path), exists: \(FileManager.default.fileExists(atPath: file.path)))")
+        guard selected else { throw NativeSelectionError.unavailable }
+        await beforeAccept?()
+        await settle()
+        let open = try XCTUnwrap(nodes(app).first { value($0, kAXIdentifierAttribute) as? String == "OKButton" && value($0, kAXEnabledAttribute) as? Bool == true }, "Missing enabled native Open button")
+        let accepted = await withCheckedContinuation { continuation in
+            DispatchQueue.global().async { continuation.resume(returning: AXUIElementPerformAction(open, kAXPressAction as CFString)) }
+        }
+        XCTAssertEqual(accepted, .success)
+        for _ in 0..<30 where panel.isVisible { await settle() }
+        XCTAssertFalse(panel.isVisible); XCTAssertEqual(panel.url?.path, file.path)
+        await settle()
+    }
+
     func confirmDestination(_ destination: URL) async throws {
         guard AXIsProcessTrusted() else { throw XCTSkip("Native Save acceptance requires Accessibility access") }
         var lastReadError: String?

@@ -127,8 +127,14 @@ import CompanionCore
         if controlsWindow == nil {
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 820), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
             window.title = "Codex Project Router"
-            window.contentView = NSHostingView(rootView: ControlsView(controller: controller, navigation: navigation, accountSetup: accountSetup, setupNavigation: setupNavigation, onCloseRequested: { [weak self] in self?.controlsWindow?.performClose(nil) }))
-            window.minSize = NSSize(width: 760, height: 680)
+            let minimumWindowSize = NSSize(width: 760, height: 680)
+            let minimumContentSize = window.contentRect(forFrameRect: NSRect(origin: .zero, size: minimumWindowSize)).size
+            let hosting = NSHostingView(rootView: ControlsView(controller: controller, navigation: navigation, accountSetup: accountSetup, setupNavigation: setupNavigation, onCloseRequested: { [weak self] in self?.controlsWindow?.performClose(nil) })
+                .frame(minWidth: minimumContentSize.width, minHeight: minimumContentSize.height))
+            // Keep one stable minimum; a destination's ideal size must not resize the user's window.
+            hosting.sizingOptions = [.minSize]
+            window.contentView = hosting
+            window.minSize = minimumWindowSize
             window.isReleasedWhenClosed = false
             window.delegate = self
             window.center()
